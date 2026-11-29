@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent } from 'react'
 import { parseDuration, type SendControl } from '../api/live'
-import type { HistoryFlight, Playback, Timeline as TimelineData } from '../api/types'
+import type { Playback, Timeline as TimelineData } from '../api/types'
 import { useStored } from '../map/prefs'
 import { densityPaths, flightSeek, timelineQuery } from './history'
 import type { Action, State } from '../state/reducer'
@@ -76,7 +76,6 @@ export function Deck({ state, send, dispatch }: { state: State; send: SendContro
         </span>
       )}
       {inPlayback && <Timeline pb={pb} send={send} history={history} />}
-      {pb !== null && history && <FlightSearch pb={pb} send={send} dispatch={dispatch} nowMs={nowMs} />}
       {playbackError !== null && (
         <span className="deck-error" role="alert">
           {playbackError}
@@ -420,89 +419,6 @@ function Density({
           }}
         />
       ))}
-    </span>
-  )
-}
-
-const SEARCH_DEBOUNCE_MS = 300
-
-/** FlightSearch finds stored flights by callsign or ICAO; picking one seeks to just before it and selects it. */
-function FlightSearch({
-  pb,
-  send,
-  dispatch,
-  nowMs,
-}: {
-  pb: Playback
-  send: SendControl
-  dispatch: Dispatch<Action>
-  nowMs: number
-}) {
-  const [text, setText] = useState('')
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setQuery(text.trim())
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      clearTimeout(t)
-    }
-  }, [text])
-  const results = useJSON(
-    query.length >= 2 ? `/api/history/flights?q=${encodeURIComponent(query)}&limit=8` : null,
-  ) as HistoryFlight[] | null
-  const pick = (f: HistoryFlight) => {
-    const t = flightSeek(f.firstSeen, f.lastSeen, pb.tapeStart)
-    if (t !== null && send({ action: 'seek', t })) {
-      dispatch({ type: 'selectAfterSeek', icao: f.icao })
-      setOpen(false)
-    }
-  }
-  return (
-    <span className="deck-search">
-      <input
-        type="search"
-        placeholder="Find a flight"
-        aria-label="Find a flight by callsign or ICAO"
-        maxLength={16}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          setOpen(true)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setOpen(false)
-          }
-        }}
-      />
-      {open && query.length >= 2 && results !== null && (
-        <ul className="deck-results" role="listbox" aria-label="Flights">
-          {results.length === 0 && <li className="muted">No flights</li>}
-          {results.map((f) => {
-            const onTape = flightSeek(f.firstSeen, f.lastSeen, pb.tapeStart) !== null
-            return (
-              <li key={f.id} role="option" aria-selected={false}>
-                <button
-                  type="button"
-                  disabled={!onTape}
-                  title={onTape ? 'Wind the tape to this flight' : 'This flight is no longer on the tape'}
-                  onClick={() => {
-                    pick(f)
-                  }}
-                >
-                  <strong>{f.callsign ?? f.icao}</strong> <span className="muted">{f.icao}</span>{' '}
-                  {formatCounter(Date.parse(f.firstSeen), nowMs)}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
     </span>
   )
 }

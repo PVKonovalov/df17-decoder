@@ -31,12 +31,12 @@ const modeSOnly = (icao: string, firstSeen: string): Aircraft => ({
   adsb: false,
 })
 
-function renderLayer(list: Aircraft[], colorMode: ColorMode = 'altitude') {
+function renderLayer(list: Aircraft[], colorMode: ColorMode = 'altitude', query = '') {
   const aircraft = new Map(list.map((a) => [a.icao, a]))
   const dispatch = vi.fn()
   const layer = (mode: ColorMode) => (
     <MapContainer center={[25, 23]} zoom={8} style={{ width: 400, height: 300 }}>
-      <AircraftLayer aircraft={aircraft} trails={new Map()} selected={null} dispatch={dispatch} colorMode={mode} />
+      <AircraftLayer aircraft={aircraft} trails={new Map()} selected={null} dispatch={dispatch} colorMode={mode} query={query} />
     </MapContainer>
   )
   const r = render(layer(colorMode))
@@ -57,6 +57,16 @@ describe('AircraftLayer', () => {
     expect(marker('738001')?.classList.contains('pulse')).toBe(true)
     expect(marker('738002')?.classList.contains('pulse')).toBe(false)
     expect(marker('738003')).toBeNull() // no position, no marker
+  })
+
+  it('rings the aircraft found by the search', () => {
+    const { marker } = renderLayer(
+      [ac('738001', '2026-11-19T09:55:00Z', { callsign: 'ELY1' }), ac('738002', '2026-11-19T09:55:00Z')],
+      'altitude',
+      'ely',
+    )
+    expect(marker('738001')?.classList.contains('found')).toBe(true)
+    expect(marker('738002')?.classList.contains('found')).toBe(false)
   })
 
   it('labels markers with callsign and altitude', () => {

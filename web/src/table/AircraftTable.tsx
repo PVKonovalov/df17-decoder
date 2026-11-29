@@ -1,3 +1,4 @@
+import { matchesLive } from '../components/SearchBox'
 import {
   createColumnHelper,
   rowSortingFeature,
@@ -7,6 +8,7 @@ import {
 } from '@tanstack/react-table'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
 import type { Aircraft } from '../api/types'
+import type { WatchEntry } from '../api/watchlist'
 import { AircraftIcon } from '../map/AircraftIcon'
 import { aircraftAltitude, dataNow, type ColorMode } from '../map/style'
 import type { Action } from '../state/reducer'
@@ -18,6 +20,9 @@ const helper = createColumnHelper<typeof features, Aircraft>()
 
 /** Data-time "now" in ms, ticking every second, for the last-seen column. */
 const NowContext = createContext(0)
+
+/** The watched aircraft, for the ICAO column's star. */
+const WatchContext = createContext<ReadonlyMap<string, WatchEntry> | null>(null)
 
 /** The map's marker color mode, for the icon column. */
 const ColorModeContext = createContext<ColorMode>('altitude')
@@ -34,8 +39,14 @@ function LastSeen({ a }: { a: Aircraft }) {
 }
 
 function IcaoCell({ a }: { a: Aircraft }) {
+  const watched = useContext(WatchContext)?.get(a.icao)
   return (
     <>
+      {watched && (
+        <span className="watch-star" title={watched.note ?? 'Watched'} aria-label="watched">
+          ★
+        </span>
+      )}
       <span className="mono">{a.icao}</span>
       {!a.hasPosition && <span className="badge">no pos</span>}
     </>
@@ -103,13 +114,15 @@ interface Props {
   selected: string | null
   dispatch: Dispatch<Action>
   colorMode?: ColorMode // the map's marker colors, for the icons
+  watchlist?: ReadonlyMap<string, WatchEntry> | null // null when history is off: no watched filter
+  query?: string // the header search: matching rows are highlighted (not filtered), the first scrolled into view
 }
 
 /**
- * AircraftTable lists all aircraft, including Mode-S-only ones, with sorting, a text filter and a
- * positions-only toggle. Emergencies are pinned on top. Clicking a row selects it and pans the map.
+ * AircraftTable lists all aircraft, including Mode-S-only ones, with sorting, rows found by the header search
+ * highlighted, and positions-only and watched-only toggles. Emergencies are pinned on top. Clicking a row selects it and pans the map.
  */
-export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altitude' }: Props) {
+export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altitude', watchlist = null, query = '' }: Props) {
   const [initial] = useState(() => parseUrl(window.location.search))
   const [filter, setFilter] = useState<Filter>(initial.filter)
   const [sorting, setSorting] = useState<SortingState>([initial.sort])
@@ -122,7 +135,13 @@ export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altit
   useEffect(() => {
     replaceUrl({ filter, ...(sortId === undefined ? {} : { sort: { id: sortId, desc: sortDesc } }) })
   }, [filter, sortId, sortDesc])
-  const rows = visibleRows(aircraft.values(), filter, sort ? { id: sort.id as ColumnId, desc: sort.desc } : null, now)
+  const rows = visibleRows(
+    aircraft.values(),
+    { ...filter, ...(watchlist === null && { watched: false }) },
+    sort ? { id: sort.id as ColumnId, desc: sort.desc } : null,
+    now,
+    watchlist,
+  )
 
   const table = useTable({
     features,
@@ -143,19 +162,22 @@ export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altit
       bodyRef.current?.querySelector(`tr[data-icao="${selected}"]`)?.scrollIntoView({ block: 'nearest' })
     }
   }, [selected])
+  // scroll to the first found row when the search text changes, not on every snapshot
+  const found = rows.filter((a) => matchesLive(query, a))
+  const firstFound = found[0]?.icao
+  const scrolledFor = useRef('')
+  useEffect(() => {
+    if (firstFound === undefined || scrolledFor.current === query) {
+      return
+    }
+    scrolledFor.current = query
+    bodyRef.current?.querySelector(`tr[data-icao="${firstFound}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [query, firstFound])
+  const foundSet = new Set(found.map((a) => a.icao))
 
   return (
     <section className="table-pane" aria-label="Aircraft">
       <div className="table-filters">
-        <input
-          type="search"
-          placeholder="Filter callsign, ICAO, squawk"
-          aria-label="Filter"
-          value={filter.text}
-          onChange={(e) => {
-            setFilter((f) => ({ ...f, text: e.target.value }))
-          }}
-        />
         <label>
           <input
             type="checkbox"
@@ -166,10 +188,25 @@ export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altit
           />
           with position
         </label>
-        <span className="muted">{rows.length} shown</span>
+        {watchlist !== null && (
+          <label>
+            <input
+              type="checkbox"
+              checked={filter.watched === true}
+              onChange={(e) => {
+                setFilter((f) => ({ ...f, watched: e.target.checked }))
+              }}
+            />
+            watched
+          </label>
+        )}
+        <span className="muted">
+          {rows.length} shown{query.trim() !== '' && ` · ${foundSet.size} found`}
+        </span>
       </div>
       <div className="table-scroll">
         <ColorModeContext value={colorMode}>
+        <WatchContext value={watchlist}>
         <NowContext value={now}>
           <table className="ac-table">
             <thead>
@@ -200,6 +237,8 @@ export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altit
                   newAge === undefined ? '' : 'new',
                   a.hasPosition ? '' : 'nopos',
                   isEmergency(a) ? 'emergency' : '',
+                  watchlist?.has(a.icao) === true ? 'watched' : '',
+                  foundSet.has(a.icao) ? 'found' : '',
                   a.icao === selected ? 'selected' : '',
                 ]
                   .filter(Boolean)
@@ -227,6 +266,7 @@ export function AircraftTable({ aircraft, selected, dispatch, colorMode = 'altit
             </tbody>
           </table>
         </NowContext>
+        </WatchContext>
         </ColorModeContext>
       </div>
     </section>

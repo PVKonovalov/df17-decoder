@@ -127,7 +127,9 @@ describe('reference data', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
     render(<DetailPanel aircraft={fixture} dispatch={vi.fn()} reference editing gone />)
     expect(screen.getByText(/^No longer received · last seen /)).toBeTruthy()
-    expect(screen.getByRole('form', { name: 'Edit reference data' })).toBeTruthy()
+    // the editor waits for the stored entries, so a save can't blank them
+    expect(screen.queryByRole('form', { name: 'Edit reference data' })).toBeNull()
+    expect(screen.getByText('Loading…')).toBeTruthy()
     vi.unstubAllGlobals()
   })
 

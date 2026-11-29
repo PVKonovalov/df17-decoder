@@ -4,6 +4,7 @@ import mapFixture from './map.fixture.json'
 import pointFixture from './trackpoint.fixture.json'
 import statsFixture from './stats.fixture.json'
 import historyFixture from './history.fixture.json'
+import { watchDayKeys, watchEntryKeys, watchStatsKeys, watchedAircraftKeys, type WatchStats } from './watchlist'
 import {
   aircraftHistoryKeys,
   aircraftMatchKeys,
@@ -105,6 +106,10 @@ describe('Stats contract', () => {
       [dailyTotalsKeys, { ...statsFixture.daily, days: true }],
       [dailyRowKeys, statsFixture.daily.days[0] ?? {}],
       [newAircraftKeys, statsFixture.newAircraft],
+      [watchStatsKeys, { ...statsFixture.watchStats, aircraft: true, days: true, recent: true }],
+      [watchedAircraftKeys, statsFixture.watchedAircraft],
+      [watchDayKeys, statsFixture.watchDay],
+      [watchEntryKeys, statsFixture.watchEntry],
     ]
     for (const [keys, fx] of pairs) {
       expect(nested(keys).sort()).toEqual(nested(fx).sort())
@@ -119,6 +124,8 @@ describe('Stats contract', () => {
     const d: RangeDay = statsFixture.rangeDay
     const a: AltitudeBand = statsFixture.altitude
     const n = statsFixture.notable as Notable
+    const w: WatchStats = statsFixture.watchStats
+    expect([w.aircraft[0]?.icao, w.recent[0]?.id, w.days[0]?.aircraft]).toEqual(['AB12CD', 7, 1])
     expect([a.minFt, n.events[0]?.kind]).toEqual([5000, 'emergency'])
     expect([s.flags.minFreeBytes, h.positions, c.aircraftHours, o.prefix, d.day]).toEqual([
       1073741824,

@@ -1,7 +1,19 @@
 import { useEffect, useState, type Dispatch, type ReactNode } from 'react'
 import type { AircraftHistory } from '../api/history'
+import type { WatchEntry } from '../api/watchlist'
 import type { Action } from '../state/reducer'
-import { CopyLinkButton, routeText, trackerUrl, typeText, useReference, type Moment } from './DetailPanel'
+import {
+  CopyLinkButton,
+  EditButton,
+  ReferenceEditor,
+  referenceLoaded,
+  routeText,
+  trackerUrl,
+  typeText,
+  useReference,
+  type Moment,
+} from './DetailPanel'
+import { WatchToggle } from './WatchToggle'
 
 /** aircraftHistoryUrl is the history summary of icao (days counted in the server's stats.timezone). */
 export function aircraftHistoryUrl(icao: string): string {
@@ -60,22 +72,30 @@ export function historyRows(h: AircraftHistory): [string, ReactNode][] {
 /**
  * HistoryOnlyPanel is the detail panel of an aircraft that isn't on the map (picked in the search or from a
  * ?history= link): no live fields, only what the history and the user's reference data know, then children (the
- * History section).
+ * History section). Edit changes the reference data (the route by the last callsign); editing is kept in the
+ * reducer, so it continues in the live panel when the aircraft appears.
  */
 export function HistoryOnlyPanel({
   icao,
   dispatch,
   moment,
+  watchlist = null,
+  editing = false,
   children,
 }: {
   icao: string
   dispatch: Dispatch<Action>
   moment?: Moment | undefined
+  watchlist?: ReadonlyMap<string, WatchEntry> | null
+  editing?: boolean
   children?: ReactNode
 }) {
   const h = useAircraftHistory(icao)
   const callsign = h?.callsigns[0]?.callsign
-  const [ref] = useReference(icao, callsign, true)
+  const [ref, saved] = useReference(icao, callsign, true)
+  const setEditing = (on: boolean) => {
+    dispatch({ type: 'editing', icao: on ? icao : null })
+  }
   const extra: [string, ReactNode | undefined][] = [
     ['Route', routeText(ref.route)],
     ['Registration', ref.aircraft?.registration],
@@ -89,6 +109,7 @@ export function HistoryOnlyPanel({
       <header className="detail-head">
         <h2>{callsign ?? icao}</h2>
         <CopyLinkButton moment={moment} />
+        <EditButton editing={editing} onChange={setEditing} />
         <button
           type="button"
           className="detail-close"
@@ -105,6 +126,20 @@ export function HistoryOnlyPanel({
         {h && ` · last seen ${when(h.lastSeen)}`}
       </p>
       {h === null && <p className="detail-gone">No history for {icao}.</p>}
+      {watchlist !== null && <WatchToggle key={`watch-${icao}`} icao={icao} entry={watchlist.get(icao)} />}
+      {editing && (h === undefined || !referenceLoaded(ref, callsign)) && <p className="detail-gone">Loading…</p>}
+      {editing && h !== undefined && referenceLoaded(ref, callsign) && (
+        <ReferenceEditor
+          key={`edit-${icao}/${callsign ?? ''}`}
+          icao={icao}
+          callsign={callsign}
+          current={ref}
+          onSaved={saved}
+          onClose={() => {
+            setEditing(false)
+          }}
+        />
+      )}
       <dl className="detail-list">
         {rows.map(([label, value]) => (
           <div key={label}>

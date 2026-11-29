@@ -55,6 +55,9 @@ describe('toAction', () => {
     const playback = { mode: 'playback', t: '2026-11-20T10:00:00Z', speed: 4, playing: false, tapeStart: '2026-11-19T10:00:00Z' }
     expect(toAction(JSON.stringify({ type: 'playback', data: playback }))).toEqual({ type: 'playback', playback })
     expect(toAction('{"type":"error","data":{"message":"seek first"}}')).toEqual({ type: 'playbackError', message: 'seek first' })
+    const list = [{ icao: 'AB12CD', added: '2026-11-20T09:00:00Z' }]
+    expect(toAction(JSON.stringify({ type: 'watchlist', data: list }))).toEqual({ type: 'watchlist', list })
+    expect(toAction('{"type":"watchlist","data":{}}')).toBeNull()
   })
 
   it('ignores unknown, malformed and binary messages', () => {

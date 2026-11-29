@@ -27,7 +27,11 @@ function serve(routes: Record<string, unknown>) {
     'fetch',
     vi.fn((url: string) => {
       const path = url.split('?')[0] ?? ''
-      const body = routes[path] ?? (path === '/api/stats/daily' ? { timezone: 'UTC', days: [] } : undefined)
+      const defaults: Record<string, unknown> = {
+        '/api/stats/daily': { timezone: 'UTC', days: [] },
+        '/api/stats/watchlist': { timezone: 'UTC', aircraft: [], days: [], recent: [] },
+      }
+      const body = routes[path] ?? defaults[path]
       return Promise.resolve(body === 503 ? new Response('{"error":"off"}', { status: 503 }) : new Response(JSON.stringify(body ?? [])))
     }),
   )
@@ -55,6 +59,7 @@ describe('StatsPage', () => {
     render(<StatsPage />)
     expect(await screen.findByText(/tape grows about/)).toBeTruthy()
     expect(await screen.findByText('KLM1023')).toBeTruthy() // the notable list
+    expect(await screen.findByText(/No watched aircraft yet/)).toBeTruthy()
     await waitFor(() => {
       expect(fake.init).toHaveBeenCalled()
     })
@@ -74,7 +79,9 @@ describe('StatsPage', () => {
   it('explains a disabled history and missing data instead of empty frames', async () => {
     serve({
       '/api/storage': statsFixture.storage,
-      ...Object.fromEntries(['hourly', 'countries', 'operators', 'range-daily', 'altitude', 'notable', 'daily'].map((p) => [`/api/stats/${p}`, 503])),
+      ...Object.fromEntries(
+        ['hourly', 'countries', 'operators', 'range-daily', 'altitude', 'notable', 'daily', 'watchlist'].map((p) => [`/api/stats/${p}`, 503]),
+      ),
     })
     render(<StatsPage />)
     expect((await screen.findAllByText(/set history.enabled: true/)).length).toBeGreaterThan(1)
@@ -100,5 +107,18 @@ describe('StatsPage', () => {
     })
     expect(window.location.search).toBe('?range=30d')
     await screen.findByText(/tape grows/)
+  })
+
+  it('lists the watched aircraft with their recent flights', async () => {
+    serve({
+      '/api/storage': statsFixture.storage,
+      '/api/stats/notable': statsFixture.notable,
+      '/api/stats/watchlist': statsFixture.watchStats,
+    })
+    render(<StatsPage />)
+    expect(await screen.findByText('Fictional test airframe')).toBeTruthy()
+    const section = screen.getByRole('region', { name: 'Watchlist' })
+    expect(section.querySelector('a[href="/?history=AB12CD"]')).toBeTruthy()
+    expect(section.querySelector('a[href="/?t=2026-11-25T08%3A00%3A00Z&icao=AB12CD"]')).toBeTruthy()
   })
 })

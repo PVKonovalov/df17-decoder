@@ -6,6 +6,7 @@ import type { HistoryFlight, TrackPoint } from './types'
 export interface AircraftMatch {
   icao: string
   lastCallsign?: string
+  registration?: string // entered by the user
   callsigns: string[] // up to 5, most recent first
   country?: string
   lastSeen: string // RFC 3339, data time
@@ -77,6 +78,7 @@ type Keys<T> = Record<keyof T, true>
 export const aircraftMatchKeys = {
   icao: true,
   lastCallsign: true,
+  registration: true,
   callsigns: true,
   country: true,
   lastSeen: true,

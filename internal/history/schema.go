@@ -113,6 +113,9 @@ var migrations = []string{
 	`CREATE TABLE daily_aircraft (day TEXT NOT NULL, icao TEXT NOT NULL, adsb INTEGER NOT NULL,
 		PRIMARY KEY (day, icao)) WITHOUT ROWID;
 	CREATE INDEX daily_aircraft_icao ON daily_aircraft(icao, day);`,
+
+	// the user's watched aircraft (watchlist.go), never pruned
+	`CREATE TABLE watchlist (icao TEXT PRIMARY KEY, note TEXT, added INTEGER NOT NULL) WITHOUT ROWID;`,
 }
 
 // SchemaVersion is the schema version this build writes.

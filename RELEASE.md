@@ -72,3 +72,13 @@
 - 2026-11-26: stats.timezone; daily_aircraft (schema v9): one row per aircraft and local day from the hourly rollup, background build/rebuild on tz change, retention; days seen uses it.
 - 2026-11-26: GET /api/stats/daily (aircraft, new, returning per day in stats.timezone; learning, partial, approximate) and /api/stats/new?day=; fixtures, TS types.
 - 2026-11-26: Statistics: Today/Yesterday tiles, 'Aircraft per day' (new vs returning, % new, hatched learning days), 'New on <day>' list linking to history; README definitions.
+- 2026-11-29: Watchlist (schema v10) by ICAO address with a note: GET /api/watchlist, PUT/DELETE /api/watchlist/{icao}, pushed as 'watchlist' on /api/ws on connect and change.
+- 2026-11-29: '★ Watch' checkbox and note in the detail panels; ★ and a 'watched' filter (watched=1) in the table; gold ring on watched map markers.
+- 2026-11-29: Watch alerts: a toast (click selects) and a Web Audio bell when a watched aircraft appears live; 🔔 mute in the header, remembered.
+- 2026-11-29: GET /api/stats/watchlist and a Statistics 'Watchlist' section: aircraft table, watched per day chart, recent flights with replay; README.
+- 2026-11-29: Fix: the Watch toggle repeated on every update in the detail panels (React key shared with the History section).
+- 2026-11-29: One search: the header box (ICAO, callsign, live squawk) also filters the table (q=); ▶ replays a stored aircraft's latest flight; table text filter and deck 'Find a flight' removed.
+- 2026-11-29: Edit (registration, type, operator, route) also in the panel of aircraft not received now; the edit continues when it appears; editors wait for the stored data.
+- 2026-11-29: Search by registration: /api/history/search matches entered registrations (dashes/spaces ignored, prefix or 3+ chars), new registration field; shown in header results.
+- 2026-11-29: The header search no longer filters the table: found aircraft are highlighted in the table (scrolled to the first) and ringed on the map.
+- 2026-11-29: Emergency alerts: a red toast and a distinct alarm when an aircraft starts squawking 7500/7600/7700 or reports an ADS-B emergency; muted with the bell button.

@@ -26,9 +26,10 @@ export interface Sort {
   desc: boolean
 }
 
+/** Filter is the table's checkboxes; the header search only highlights rows. */
 export interface Filter {
-  text: string
   withPosition: boolean
+  watched?: boolean // watched aircraft only
 }
 
 export const DEFAULT_SORT: Sort = { id: 'distance', desc: false }
@@ -36,6 +37,31 @@ export const DEFAULT_SORT: Sort = { id: 'distance', desc: false }
 /** isEmergency: an emergency squawk or an emergency state other than "none" from TC 28. */
 export function isEmergency(a: Aircraft): boolean {
   return (a.squawk !== undefined && EMERGENCY_SQUAWKS.has(a.squawk)) || (a.emergency !== undefined && a.emergency !== 'none')
+}
+
+const SQUAWK_TEXT: Readonly<Record<string, string>> = { '7500': 'hijack', '7600': 'radio failure', '7700': 'general' }
+const STATE_TEXT: Readonly<Record<string, string>> = {
+  general: 'general',
+  lifeguard: 'medical',
+  minfuel: 'minimum fuel',
+  nordo: 'no radio',
+  unlawful: 'unlawful interference',
+  downed: 'downed aircraft',
+}
+
+/**
+ * emergencyOf returns the aircraft's emergency as a code (the squawk 7500/7600/7700, else the TC 28 state) and its
+ * text, e.g. {code: '7700', text: '7700 (general)'}; undefined when there is none.
+ */
+export function emergencyOf(a: Aircraft): { code: string; text: string } | undefined {
+  const sq = a.squawk === undefined ? undefined : SQUAWK_TEXT[a.squawk]
+  if (a.squawk !== undefined && sq !== undefined) {
+    return { code: a.squawk, text: `${a.squawk} (${sq})` }
+  }
+  if (a.emergency !== undefined && a.emergency !== 'none') {
+    return { code: a.emergency, text: STATE_TEXT[a.emergency] ?? a.emergency }
+  }
+  return undefined
 }
 
 export const NEW_ROW_MS = 30_000
@@ -90,24 +116,23 @@ function compareValues(x: string | number, y: string | number): number {
   return String(x).localeCompare(String(y))
 }
 
-/** matchesFilter: free text over callsign, ICAO and squawk (case-insensitive), optionally positions only. */
-export function matchesFilter(a: Aircraft, f: Filter): boolean {
-  if (f.withPosition && !a.hasPosition) {
-    return false
-  }
-  const q = f.text.trim().toUpperCase()
-  if (q === '') {
-    return true
-  }
-  return [a.callsign, a.icao, a.squawk].some((v) => v?.toUpperCase().includes(q) === true)
+/** matchesFilter: optionally positions only and watched only (by the watchlist's ICAO addresses). */
+export function matchesFilter(a: Aircraft, f: Filter, watchlist?: ReadonlyMap<string, unknown> | null): boolean {
+  return !((f.withPosition && !a.hasPosition) || (f.watched === true && watchlist?.has(a.icao) !== true))
 }
 
 /**
  * visibleRows filters and sorts aircraft for the table: emergencies first regardless of sort, then by the
  * sort column with unknown values last in both directions, then by ICAO.
  */
-export function visibleRows(aircraft: Iterable<Aircraft>, f: Filter, sort: Sort | null, now: number): Aircraft[] {
-  const rows = [...aircraft].filter((a) => matchesFilter(a, f))
+export function visibleRows(
+  aircraft: Iterable<Aircraft>,
+  f: Filter,
+  sort: Sort | null,
+  now: number,
+  watchlist?: ReadonlyMap<string, unknown> | null,
+): Aircraft[] {
+  const rows = [...aircraft].filter((a) => matchesFilter(a, f, watchlist))
   const s = sort ?? DEFAULT_SORT
   const dir = s.desc ? -1 : 1
   const keyed = rows.map((a) => ({ a, v: sortValue(a, s.id, now), e: isEmergency(a) }))

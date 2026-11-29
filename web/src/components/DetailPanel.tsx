@@ -9,9 +9,11 @@ import {
   type RouteInfo,
 } from '../api/reference'
 import type { Aircraft } from '../api/types'
+import type { WatchEntry } from '../api/watchlist'
 import type { Action } from '../state/reducer'
 import { urlWith } from '../state/url'
 import { fmtVerticalRate, isEmergency } from '../table/rows'
+import { WatchToggle } from './WatchToggle'
 
 /** trackerUrl links the aircraft on an external tracker by ICAO hex. */
 export function trackerUrl(icao: string): string {
@@ -63,6 +65,10 @@ export interface Reference {
   aircraft?: AircraftInfo | null | undefined
   route?: RouteInfo | null | undefined
 }
+
+/** referenceLoaded: the entries the editor starts from are known (a missing route is fine without a callsign). */
+export const referenceLoaded = (ref: Reference, callsign: string | undefined) =>
+  ref.aircraft !== undefined && (callsign === undefined || ref.route !== undefined)
 
 export const typeText = (i: AircraftInfo | null | undefined) =>
   [i?.typeCode, i?.typeName].filter((v) => v !== undefined).join(' · ') || undefined
@@ -250,7 +256,7 @@ const ROUTE_FIELDS = [
  * ReferenceEditor edits the user's entries: the airframe by ICAO address and the route by callsign (only when the
  * aircraft has one). Emptying every field of an entry deletes it.
  */
-function ReferenceEditor({
+export function ReferenceEditor({
   icao,
   callsign,
   current,
@@ -332,6 +338,23 @@ function ReferenceEditor({
   )
 }
 
+/** EditButton opens and closes the reference editor of a detail panel. */
+export function EditButton({ editing, onChange }: { editing: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className="detail-copy detail-edit"
+      title="Edit registration, type, operator and route"
+      aria-pressed={editing}
+      onClick={() => {
+        onChange(!editing)
+      }}
+    >
+      Edit
+    </button>
+  )
+}
+
 /** Moment is a playback position for links. */
 export interface Moment {
   t: string
@@ -341,7 +364,8 @@ export interface Moment {
 /**
  * DetailPanel shows all known fields of the selected aircraft; moment, in playback, goes into "Copy link". With
  * reference (the server keeps history), it also shows and edits the user's registration, type and route; editing
- * is kept in the reducer, so the panel stays while the aircraft is gone (shown with its last data).
+ * is kept in the reducer, so the panel stays while the aircraft is gone (shown with its last data). With a
+ * watchlist (also history), it has the Watch checkbox.
  */
 export function DetailPanel({
   aircraft,
@@ -350,6 +374,7 @@ export function DetailPanel({
   reference = false,
   editing = false,
   gone = false,
+  watchlist = null,
   children,
 }: {
   aircraft: Aircraft
@@ -358,6 +383,7 @@ export function DetailPanel({
   reference?: boolean
   editing?: boolean
   gone?: boolean
+  watchlist?: ReadonlyMap<string, WatchEntry> | null
   children?: ReactNode // the History section
 }) {
   const [current, saved] = useReference(aircraft.icao, aircraft.callsign, reference)
@@ -366,23 +392,14 @@ export function DetailPanel({
     dispatch({ type: 'editing', icao: on ? aircraft.icao : null })
   }
   return (
-    <aside className={`detail${isEmergency(aircraft) ? ' emergency' : ''}`} aria-label="Aircraft details">
+    <aside
+      className={`detail${isEmergency(aircraft) ? ' emergency' : ''}${watchlist?.has(aircraft.icao) === true ? ' watched' : ''}`}
+      aria-label="Aircraft details"
+    >
       <header className="detail-head">
         <h2>{aircraft.callsign ?? aircraft.icao}</h2>
         <CopyLinkButton moment={moment} />
-        {reference && (
-          <button
-            type="button"
-            className="detail-copy detail-edit"
-            title="Enter the registration, type and route"
-            aria-pressed={editing}
-            onClick={() => {
-              setEditing(!editing)
-            }}
-          >
-            Edit
-          </button>
-        )}
+        {reference && <EditButton editing={editing} onChange={setEditing} />}
         <button
           type="button"
           className="detail-close"
@@ -399,7 +416,9 @@ export function DetailPanel({
           No longer received · last seen {new Date(aircraft.lastSeen).toLocaleTimeString()}
         </p>
       )}
-      {reference && editing && (
+      {watchlist !== null && <WatchToggle key={`watch-${aircraft.icao}`} icao={aircraft.icao} entry={watchlist.get(aircraft.icao)} />}
+      {reference && editing && !referenceLoaded(current, aircraft.callsign) && <p className="detail-gone">Loading…</p>}
+      {reference && editing && referenceLoaded(current, aircraft.callsign) && (
         <ReferenceEditor
           key={editKey}
           icao={aircraft.icao}

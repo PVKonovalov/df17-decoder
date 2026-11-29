@@ -18,6 +18,9 @@
   --link: #0969da;
   --new-bg: rgba(191, 135, 0, 0.25);
   --new: #bf8700;
+  --watch: #d4a017;
+  --found: #c026d3;
+  --found-bg: rgba(192, 38, 211, 0.12);
   --rec: #d1242f;
   --playback: #8250df;
   --playback-bg: rgba(130, 80, 223, 0.12);
@@ -60,6 +63,9 @@
     --link: #58a6ff;
     --new-bg: rgba(210, 153, 34, 0.3);
     --new: #e3b341;
+    --watch: #f2cc60;
+    --found: #e879f9;
+    --found-bg: rgba(232, 121, 249, 0.16);
     --rec: #ff6b6b;
     --playback: #a371f7;
     --playback-bg: rgba(163, 113, 247, 0.16);
@@ -378,6 +384,14 @@ body {
   color: var(--bad);
   background: var(--bad-bg);
   font-weight: 600;
+}
+
+/* Found by the header search: tinted and outlined; emergency and selected win. */
+.ac-table tr.found:not(.emergency):not(.selected) {
+  background: var(--found-bg);
+  outline: 1px solid var(--found);
+  outline-offset: -1px;
+  animation: none;
 }
 
 .ac-table tr.selected {
@@ -709,6 +723,23 @@ body {
   opacity: 0;
   pointer-events: none;
   animation: marker-pulse 1s ease-out 3;
+}
+
+/* Watched aircraft (watchlist): a steady gold ring around the marker. */
+.ac.watched .ac-plane::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 2px solid var(--watch);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Found by the header search: a steady ring outside the watch ring (an outline: ::after is the new-aircraft pulse). */
+.ac.found .ac-plane {
+  border-radius: 50%;
+  outline: 2px solid var(--found);
+  outline-offset: 6px;
 }
 
 @keyframes marker-pulse {
@@ -1180,47 +1211,6 @@ body {
   background: var(--bad);
 }
 
-.deck-search {
-  position: relative;
-}
-
-.deck-search input {
-  font: inherit;
-  width: 140px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 6px;
-}
-
-.deck-results {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 2px);
-  z-index: 1100; /* above the map */
-  min-width: 260px;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-.deck-results li.muted {
-  padding: 4px 8px;
-}
-
-.deck .deck-results button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: none;
-  white-space: nowrap;
-}
-
 /* Statistics page */
 .header-link {
   color: var(--link);
@@ -1501,7 +1491,7 @@ body {
 
 .search input {
   font: inherit;
-  width: 200px;
+  width: 230px;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -1554,9 +1544,36 @@ body {
   font-size: 12px;
 }
 
+.search-reg {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .search-live {
   color: var(--ok);
   font-size: 12px;
+}
+
+.search-play {
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--playback);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.search-play:hover:not(:disabled) {
+  background: var(--playback-bg);
+}
+
+.search-play:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
 }
 
 .history-badge {
@@ -1783,4 +1800,132 @@ body {
   margin: 0 0 4px;
   font-size: 15px;
   font-weight: 600;
+}
+
+/* Watchlist: the star in the table and panels, the Watch toggle, and the arrival toasts. */
+.watch-star {
+  color: var(--watch);
+  margin-right: 3px;
+}
+
+.ac-table tr.watched td:nth-child(2) {
+  font-weight: 600;
+}
+
+.detail.watched .detail-head h2::before {
+  content: '★ ';
+  color: var(--watch);
+}
+
+.watch-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0 8px;
+}
+
+.watch-toggle label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.watch-toggle form {
+  flex: 1;
+  min-width: 120px;
+}
+
+.watch-toggle input:not([type='checkbox']) {
+  width: 100%;
+  font: inherit;
+  padding: 2px 6px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.watch-alerts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.watch-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--watch);
+  border-left-width: 4px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.watch-alert.emergency-alert {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.emergency-mark {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.watch-alert button.watch-alert-main {
+  flex: 1;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.watch-alert .muted {
+  display: block;
+  font-size: 12px;
+}
+
+.watch-alert button.watch-alert-close {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.header-bell {
+  font-size: 15px;
+}
+
+.watchlist-card .stats-card {
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.watchlist-card h3 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+.watchlist-table {
+  max-height: 320px;
+}
+
+.watchlist-table a {
+  color: var(--link);
 }

@@ -145,13 +145,13 @@ In the container, `localhost` is the container itself. Point `source.url` at the
 | `GET /api/aircraft/{icao}` | One aircraft, or 404 |
 | `GET /api/stats` | Version, source state, frame counts per DF, CRC failures, drops, CPR rejections, messages/s |
 | `GET /api/stream` | Server-Sent Events: the aircraft array every `api.streamInterval` |
-| `GET /api/ws` | WebSocket used by the UI: `{"type","data"}` messages, `receiver`, `map` and `trails` (every current trail and the window) once, `coverage` every 10 s, `coverageGrid` every 60 s, `trailPoints` (only points this connection hasn't had), `aircraft`, `stats` and (with playback) `playback` every `api.streamInterval`. The client may send playback commands, see [Playback](#playback) |
+| `GET /api/ws` | WebSocket used by the UI: `{"type","data"}` messages, `receiver`, `map` and `trails` (every current trail and the window) once, `coverage` every 10 s, `coverageGrid` every 60 s, `trailPoints` (only points this connection hasn't had), `aircraft`, `stats` and (with playback) `playback` every `api.streamInterval`, and with history `watchlist` once and after every change. The client may send playback commands, see [Playback](#playback) |
 | `GET /api/map` | Tile layer and waypoints for the UI from the `map` config section: `waypoints` as `{name, lat, lon, latDms, lonDms, icon, color?, note?}` (decimal degrees plus the AIP text), `waypointLabelMinZoom` |
 | `GET /api/receiver` | Receiver position and `maxRangeNm` from the config |
 | `GET /api/coverage` | Range outline: the furthest accepted position per 2° of bearing (distance, point, altitude, time) |
 | `GET /api/coverage/grid` | Coverage grid of 2° × 5 NM cells per altitude band (<10k, 10–25k, ≥25k ft, unknown): positions, and average/min/max signal in dBFS |
 | `GET /api/history/flights` | Stored flights overlapping `?from=&to=` (RFC 3339 or unix ms), newest first; `?icao=`, `?q=` (ICAO or callsign prefix), `?limit=` (100, max 1000), and paging with `?before=` (the last row's `firstSeen` in unix ms) and `?beforeId=` (its `id`). Each row has `durationS`, `maxAlt`, `minDistanceNm`, `maxDistanceNm`, `points` and `onTape` (the tape still covers it) |
-| `GET /api/history/search?q=&limit=20` | Aircraft (one row per ICAO address, not flights) whose address starts with `q` (1–6 hex digits) or whose callsign starts with `q` or, from 3 characters, contains it: `{icao, lastCallsign, callsigns, country, lastSeen, flights, adsb, live}`, live ones first, then by last seen (`limit` max 50) |
+| `GET /api/history/search?q=&limit=20` | Aircraft (one row per ICAO address, not flights) whose address starts with `q` (1–6 hex digits) or whose callsign or entered registration (dashes and spaces ignored) starts with `q` or, from 3 characters, contains it: `{icao, lastCallsign, registration?, callsigns, country, lastSeen, flights, adsb, live}`, live ones first, then by last seen (`limit` max 50) |
 | `GET /api/history/aircraft/{icao}` | One aircraft's history: first and last seen, flights and ADS-B over all time, days seen (local days in `stats.timezone`, also from `daily_aircraft`), and from the stored flights its callsigns with counts, max altitude, closest and furthest distance, position quality, and `retainedFrom` (the oldest stored flight); 404 when never seen |
 | `GET /api/history/tracks?ids=1,2,3` | The positions of up to 20 flights as parallel arrays `t`, `lat`, `lon`, `alt`, `gs`, `track` (null when unknown), for the map's stored tracks |
 | `GET /api/history/flights/{id}` | One stored flight with all its track points and altitude/squawk samples, or 404 |
@@ -159,6 +159,7 @@ In the container, `localhost` is the container itself. Point `source.url` at the
 | `GET /api/history/timeline?from=&to=&bucket=1m` | Flights active per bucket as `[ADS-B, Mode-S only]` (at most 2000 buckets) and emergency squawk events: the timeline's density strip |
 | `GET\|PUT\|DELETE /api/reference/aircraft/{icao}` | Your own data for an airframe: `registration`, `typeCode`, `typeName`, `operator` (each up to 64 characters). GET returns 404 when there is none, PUT returns the entry (204 and deletes it when every field is empty). 503 without history |
 | `GET\|PUT\|DELETE /api/reference/routes/{callsign}` | Your own route for a callsign (1–8 letters or digits): `origin`, `destination`, the same way |
+| `GET /api/watchlist`, `PUT\|DELETE /api/watchlist/{icao}` | Your watched aircraft (`icao`, `note`, `added`). PUT takes `{"note"}` (up to 64 characters, may be empty) and keeps the first `added` time; DELETE returns 204, also when it wasn't watched. 503 without history |
 | `GET /api/storage` | Disk use of the state directory: volume size and free space, tape/database/other bytes, growth per day, steady-state sizes, days until full and until the disk guard, the oldest tape/flight/rollup, guard flags. Cached for 60 s |
 | `GET /api/stats/hourly?from=&to=` | Hourly rollups (aircraft ADS-B / Mode-S only, ADS-B aircraft by position quality, flights started, positions, messages, max range and bearing, sizes, receiver counters), plus the current hour so far (`partial`). Default the last 24 h; at most 400 days, clamped to `stats.retention` |
 | `GET /api/stats/countries?from=&to=&limit=` | Aircraft-hours per country of registration, largest first (`limit` 20, max 500) |
@@ -168,6 +169,7 @@ In the container, `localhost` is the container itself. Point `source.url` at the
 | `GET /api/stats/notable?from=&to=&limit=` | Emergency squawks, position losses (`gnssLost`) and first sightings of ICAO addresses: counts and up to `limit` (100) events, emergencies first, then losses, then newest |
 | `GET /api/stats/daily?from=&to=` | Per local day in `stats.timezone`: distinct aircraft (`adsb`, `modeS`), `new` (first seen ever that day, `newAdsb`, `newModeS`) and `returning`, with `learning` (the first 7 days of recording), `partial` (today so far) and `approximate` (days whose flights were deleted before a timezone change); plus the `timezone` |
 | `GET /api/stats/new?day=YYYY-MM-DD&limit=200` | The aircraft first seen on that day, in order: `icao`, `callsign` (of its first flight that day), `country`, `firstSeen`, `adsb` (`limit` max 1000) |
+| `GET /api/stats/watchlist?from=&to=` | The watched aircraft, live first, then by last seen: `firstSeen`, `lastSeen`, `totalFlights` and `callsign` over all time, `flights`, `daysSeen` and `maxDistanceNm` in the range; `days` (watched aircraft seen per day in `stats.timezone`) and `recent` (their latest 50 flights in the range, newest first) |
 | `GET /api/tape/extent` | The tape's oldest and newest recorded time and its recorded spans (silences over 60 s split them); 503 when the tape is disabled |
 | `GET /healthz` | 200 if a frame arrived within the last 30 s, or the source is still connected after delivering frames (`idle`: a quiet sky sends nothing); 503 before the first frame, or when the source is disconnected and silent. A decoder that stays connected but stops sending looks idle, so check `source.lastFrame` in `/api/stats` for that |
 
@@ -302,6 +304,9 @@ It refreshes once a minute and doesn't use the live WebSocket.
 - **Aircraft per day:** different aircraft per day, stacked as new and returning, with the share new as a line.
   Learning-period days are hatched and today is lighter. Clicking a day lists its new aircraft under the chart:
   ICAO, callsign, country, first-seen time and ADS-B or Mode-S. Each row opens the aircraft's history on the map.
+- **Watchlist:** your watched aircraft with callsign, note, country, live or last seen, flights, days and max
+  distance in the range and total flights ever; watched aircraft seen per day; and their latest flights, where ▶
+  replays a flight still on the tape. An aircraft row opens its history on the map.
 - **Hour × weekday:** the average aircraft per hour for each weekday and hour, in the browser's timezone.
 - **Countries:** aircraft-hours by country of registration (from the ICAO address): each aircraft counts once
   per hour it was heard, so long ranges add up without keeping every flight. The top 15, the rest as "Other".
@@ -415,8 +420,7 @@ The **tape deck** under the header:
   (each with its date when it isn't today's); click it to type a local date and time. It flashes when playback jumps over a silence of more than a minute.
 - The **timeline** shows the recorded spans with gaps hatched; click or drag to seek, and zoom to 1 hour, 6 hours,
   1 day or the whole tape. With `history.enabled` it also shows the traffic (flights per minute, ADS-B darker) and
-  red markers for emergency squawks, and the deck gets a **Find a flight** box: pick a callsign or ICAO to wind
-  the tape to 30 s before the flight and select it.
+  red markers for emergency squawks. To replay an aircraft's latest flight, use ▶ in the header search results.
 - **Keyboard** (not while typing): Space play/pause, ←/→ ±10 s, Shift+←/→ ±1 min, L live.
 - **Moment links:** `/?t=2026-11-20T10:00:00Z&speed=4&icao=738ABC` opens playback at that moment with that
   aircraft selected. **Copy link** in the detail panel includes the moment while in playback.
@@ -465,7 +469,9 @@ there's nothing else to deploy.
 - **Table:** every aircraft, including Mode-S-only ones (marked "no pos"), with its map icon in the same color
   (altitude or signal, as chosen in the legend) and turned to its track. Every column sorts, with unknown
   values last. Emergencies (7500/7600/7700 or an ADS-B emergency state) are red and pinned to the top.
-  Filter by callsign, ICAO or squawk, or show only aircraft with a position.
+  The header search highlights the aircraft it finds (callsign, ICAO or squawk) in the table and with a ring on
+  the map, without hiding the others, and scrolls the table to the first one; the table's own checkboxes show
+  only aircraft with a position or only watched ones.
 - **New aircraft:** rows of aircraft first seen in the last 30 s are highlighted in amber, fading out, and
   their map marker pulses briefly when it appears.
 - **Selection:** clicking a marker or a row highlights the aircraft in both, opens a detail panel with every
@@ -476,7 +482,7 @@ there's nothing else to deploy.
 - **Panels:** the **Table** and **Legend** switches in the header hide the aircraft table (the map takes the
   full width) and the map legend with its color and coverage selectors. Each browser remembers the choice.
 - **Statistics:** the header link opens the [Statistics](#statistics) page.
-- **Shareable links:** the address bar follows the selection and the table's filter and sort, e.g.
+- **Shareable links:** the address bar follows the selection, the search text and the table's filters and sort, e.g.
   `/?icao=738ABC&q=ELY&pos=1&sort=-altitude` (`-` sorts descending; defaults are left out). Opening such a
   link selects the aircraft and pans to it as soon as it is heard. **Copy link** in the detail panel copies
   the address, also over plain http on a LAN address.
@@ -492,11 +498,17 @@ there's nothing else to deploy.
 
 With history enabled, every aircraft ever seen can be looked up, including ones that aren't received now.
 
-- **Search.** The box in the header (press `/` to jump to it) finds aircraft by ICAO address (a hex prefix) or
-  callsign (a prefix, or any part from 3 characters). Results show the last callsign, the others, the country,
-  "live" or the last-seen time and the number of flights; arrow keys and Enter pick one, Esc closes. An aircraft
-  on the map is selected as from the table; any other opens its history in the detail panel, marked "Not received
-  now", with its latest flight drawn on the map. Without history the box only searches the aircraft on the map.
+- **Search.** The page has one search box, in the header (press `/` to jump to it). It finds aircraft by ICAO
+  address (a hex prefix), callsign (a prefix, or any part from 3 characters), registration you entered with
+  **Edit** (the same, dashes and spaces ignored: `4XEKA` finds `4X-EKA`; history only) or, for aircraft on the
+  map, squawk (4 digits), and while text is in it the matching aircraft are highlighted in the table and ringed on the map (`q=` in the link). Results
+  show the last callsign, the registration, the others, the country, "live" or the last-seen time and the number of flights; arrow
+  keys and Enter pick one, Esc closes the list and a second Esc clears the text. An aircraft on the map is
+  selected as from the table; any other opens its history in the detail panel, marked "Not received now", with
+  its latest flight drawn on the map. **Edit** works there too (the route is stored by the last callsign), and an
+  edit in progress continues when the aircraft appears on the map. With the tape, stored aircraft get **▶**, which winds the tape to 30 s
+  before their latest flight and selects them (disabled when the tape no longer covers it). Without history the
+  box only searches the aircraft on the map.
 - **History section.** The detail panel of any selected aircraft (from the search, the table or the map) has a
   collapsible History part: first and last seen, flights, days seen, callsigns, highest altitude, closest and
   furthest distance, and the flights newest first, 20 at a time. When older flights were deleted by retention, it
@@ -514,6 +526,30 @@ With history enabled, every aircraft ever seen can be looked up, including ones 
   the tape no longer covers the flight.
 - **Links.** "Copy link" includes `history=<icao>` (an aircraft not on the map), `flights=<id,…>` (the shown
   tracks) and `profile=<id>`, together with `t`/`speed` in playback.
+
+### Watchlist
+
+With history enabled, you can mark the aircraft you care about. Tick **★ Watch** in the detail panel (also for an
+aircraft found in the search that isn't received now) and add a short note if you like. The list is stored by ICAO
+address in the history database, is never deleted by retention, and every open tab gets the change at once.
+
+- **Table:** a ★ before the ICAO address, and a "watched" filter (`watched=1` in the link).
+- **Map:** a steady gold ring around the marker.
+- **Alert:** when a watched aircraft appears (first heard under 30 s ago, again only after it expired and came
+  back), a toast says "Watched 4CA123 (RYR12) is in range"; clicking it selects the aircraft. A short bell rings
+  too. The 🔔 button in the header mutes it, and the choice is remembered in the browser. Browsers allow sound only
+  after you click or press a key on the page once, so a freshly loaded tab stays silent until then. Nothing alerts
+  in playback.
+- **Statistics:** the Watchlist section (see [Statistics](#statistics)).
+
+### Emergency alerts
+
+When an aircraft on the map starts squawking 7500 (hijack), 7600 (radio failure) or 7700 (general), or reports an
+ADS-B emergency state (medical, minimum fuel, no radio, unlawful interference, downed aircraft), a red toast says
+e.g. "Emergency 7700 (general) · ELY7700 380564" and an alarm (three quick strikes, unlike the watch bell)
+sounds. Each emergency alerts once per aircraft and code; emergencies already in progress when the page opens are
+only shown in red at the top of the table. The same 🔔 button mutes it (it is shown also without history), and
+nothing alerts in playback.
 
 ### Own tile server
 

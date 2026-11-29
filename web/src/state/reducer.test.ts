@@ -338,3 +338,82 @@ describe('flight profile', () => {
     expect(reducer(s, { type: 'showHistory', icao: 'AB12CD' }).historyProfile).toBeNull()
   })
 })
+
+describe('watchlist', () => {
+  const watch = (state: State, ...icaos: string[]) =>
+    reducer(state, { type: 'watchlist', list: icaos.map((icao) => ({ icao, added: iso(T0) })) })
+  // first seen at T0, newest data time ms later
+  const seenFor = (icao: string, ms: number) => ac(icao, { lastSeen: iso(T0 + ms) })
+
+  it('alerts once when a watched aircraft appears, again after it expires and comes back', () => {
+    let s = watch(initialState, '738001')
+    s = snap(s, seenFor('738002', 5000))
+    expect(s.watchAlerts).toEqual([])
+    s = snap(s, seenFor('738002', 6000), seenFor('738001', 6000))
+    expect(s.watchAlerts.map((a) => a.icao)).toEqual(['738001'])
+    expect(s.alertSeq).toBe(1)
+    s = snap(s, seenFor('738001', 7000))
+    expect(s.alertSeq).toBe(1)
+    s = snap(s, seenFor('738002', 8000))
+    s = snap(s, ac('738001', { firstSeen: iso(T0 + 60_000), lastSeen: iso(T0 + 61_000), callsign: 'ELY1' }))
+    expect(s.watchAlerts.map((a) => [a.icao, a.callsign])).toEqual([
+      ['738001', undefined],
+      ['738001', 'ELY1'],
+    ])
+    s = reducer(s, { type: 'dismissAlert', id: 1 })
+    expect(s.watchAlerts.map((a) => a.id)).toEqual([2])
+  })
+
+  it('does not alert for aircraft already there, nor in playback', () => {
+    let s = snap(initialState, seenFor('738001', 1000))
+    s = watch(s, '738001')
+    s = snap(s, seenFor('738001', 2000))
+    expect(s.watchAlerts).toEqual([])
+    let old = snap(watch(initialState, '738003'), seenFor('738003', 120_000))
+    expect(old.watchAlerts).toEqual([]) // first seen 2 min ago: not an arrival
+    old = reducer(old, { type: 'playback', playback: { mode: 'playback', t: iso(T0), speed: 1, playing: true } })
+    old = snap(old, seenFor('738004', 1000))
+    old = watch(old, '738004')
+    old = snap(old, ac('738004', { firstSeen: iso(T0 + 5000), lastSeen: iso(T0 + 6000) }))
+    expect(old.watchAlerts).toEqual([])
+  })
+})
+
+describe('editing a history-only aircraft', () => {
+  it('starts for the history-only aircraft and continues when it appears on the map', () => {
+    let s = reducer(initialState, { type: 'showHistory', icao: '738001' })
+    s = reducer(s, { type: 'editing', icao: '738001' })
+    expect(s.editing).toBe('738001')
+    expect(reducer(s, { type: 'editing', icao: '738002' }).editing).toBe('738001')
+    s = snap(s, ac('738001'))
+    expect([s.selected, s.historyIcao, s.editing]).toEqual(['738001', null, '738001'])
+    s = reducer(s, { type: 'clearSelection' })
+    expect(s.editing).toBeNull()
+  })
+})
+
+describe('emergency alerts', () => {
+  const live = (state: State) =>
+    reducer(state, { type: 'playback', playback: { mode: 'live', t: iso(T0), speed: 1, playing: true } })
+
+  it('records the emergencies of the first snapshot, then alerts once per new aircraft and code', () => {
+    let s = snap(live(initialState), ac('738001', { squawk: '7700' }), ac('738002', { squawk: '1200' }))
+    expect(s.watchAlerts).toEqual([])
+    s = snap(s, ac('738001', { squawk: '7700' }), ac('738002', { squawk: '7600', callsign: 'ELY2' }))
+    expect(s.watchAlerts).toEqual([{ id: 1, icao: '738002', callsign: 'ELY2', emergency: '7600 (radio failure)' }])
+    s = snap(s, ac('738001', { squawk: '7700' }), ac('738002', { squawk: '7600', callsign: 'ELY2' }))
+    expect(s.alertSeq).toBe(1)
+    s = snap(s, ac('738001', { squawk: '7500' }), ac('738003', { emergency: 'minfuel' }), ac('738004', { emergency: 'none' }))
+    expect(s.watchAlerts.slice(1).map((a) => [a.icao, a.emergency])).toEqual([
+      ['738001', '7500 (hijack)'],
+      ['738003', 'minimum fuel'],
+    ])
+  })
+
+  it('does not alert in playback', () => {
+    let s = snap(live(initialState), ac('738001'))
+    s = reducer(s, { type: 'playback', playback: { mode: 'playback', t: iso(T0), speed: 1, playing: true } })
+    s = snap(s, ac('738001', { squawk: '7700' }))
+    expect(s.watchAlerts).toEqual([])
+  })
+})

@@ -1,3 +1,4 @@
+import { matchesLive } from '../components/SearchBox'
 import L from 'leaflet'
 import { useEffect, useRef, type Dispatch } from 'react'
 import { useMap } from 'react-leaflet'
@@ -26,6 +27,8 @@ interface Props {
   selected: string | null
   dispatch: Dispatch<Action>
   colorMode?: ColorMode
+  watchlist?: ReadonlyMap<string, unknown> | null // watched aircraft get a gold ring
+  query?: string // the header search: found aircraft get a ring
 }
 
 /** TRAIL_PANE holds the live trails above the overlays (400: coverage, heatmap) and the stored tracks (410). */
@@ -34,10 +37,18 @@ export const TRAIL_PANE = 'trails'
 /**
  * AircraftLayer draws one marker per aircraft, shaped by its emitter category (icons.ts), rotated by its track and
  * colored by altitude or signal (colorMode), with a label and an
- * altitude-colored trail per aircraft with a position. Markers are created once and updated in place on every
+ * altitude-colored trail per aircraft with a position; watched aircraft are ringed. Markers are created once and updated in place on every
  * snapshot; trails are redrawn only when the aircraft's trail or its stale/selected state changes.
  */
-export function AircraftLayer({ aircraft, trails, selected, dispatch, colorMode = 'altitude' }: Props) {
+export function AircraftLayer({
+  aircraft,
+  trails,
+  selected,
+  dispatch,
+  colorMode = 'altitude',
+  watchlist = null,
+  query = '',
+}: Props) {
   const map = useMap()
   const entries = useRef(new Map<string, Entry>())
   const renderer = useRef<L.Canvas | null>(null)
@@ -114,6 +125,8 @@ export function AircraftLayer({ aircraft, trails, selected, dispatch, colorMode 
         e.label.textContent = text
       }
       e.root.classList.toggle('stale', stale)
+      e.root.classList.toggle('watched', watchlist?.has(a.icao) === true)
+      e.root.classList.toggle('found', matchesLive(query, a))
       if (e.root.classList.contains('selected') !== isSelected) {
         e.root.classList.toggle('selected', isSelected)
         e.marker.setZIndexOffset(isSelected ? 1000 : 0)
@@ -127,7 +140,7 @@ export function AircraftLayer({ aircraft, trails, selected, dispatch, colorMode 
         e.trailStyle = trailStyle
       }
     }
-  }, [map, aircraft, trails, selected, dispatch, colorMode])
+  }, [map, aircraft, trails, selected, dispatch, colorMode, watchlist, query])
 
   return null
 }

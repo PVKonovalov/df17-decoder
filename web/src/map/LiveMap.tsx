@@ -32,6 +32,7 @@ interface Props {
   showLegend?: boolean
   colorMode?: ColorMode // chosen marker colors, when the caller shares them (with the table); else remembered here
   onColorMode?: (m: ColorMode) => void
+  query?: string // the header search: found aircraft are ringed
 }
 
 /**
@@ -39,7 +40,7 @@ interface Props {
  * tile layer (the map section of the service config) are known.
  */
 export function LiveMap(props: Props) {
-  const { state, dispatch, showLegend = true } = props
+  const { state, dispatch, showLegend = true, query = '' } = props
   const { receiver, map: tiles } = state
   const [storedMode, setStoredMode] = useColorMode()
   const chosenMode = props.colorMode ?? storedMode
@@ -96,6 +97,8 @@ export function LiveMap(props: Props) {
           selected={state.selected}
           dispatch={dispatch}
           colorMode={colorMode}
+          watchlist={state.watchlist}
+          query={query}
         />
         <ClearSelectionOnMapClick dispatch={dispatch} />
         <PanToSelection state={state} />

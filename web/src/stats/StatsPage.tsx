@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AltitudeBand, CountryCount, DailyTotals, HourRow, Notable, OperatorCount, RangeDay, StorageReport } from '../api/stats'
+import type { WatchStats } from '../api/watchlist'
 import { linkClick, navigate } from '../route'
 import { gnssShare, heatmap, momentSearch, topWithOther } from './aggregate'
 import { Chart } from './Chart'
@@ -12,6 +13,7 @@ import { RangePicker } from './RangePicker'
 import { StoragePanel } from './StoragePanel'
 import { useChartTheme } from './theme'
 import { useJson, type Fetched } from './useJson'
+import { WatchlistSection } from './WatchlistSection'
 
 const REFRESH_MS = 60_000
 const TOP = 15
@@ -76,6 +78,7 @@ export default function StatsPage() {
   const altitude = useJson<AltitudeBand[]>(`/api/stats/altitude?${q}`, tick)
   const notable = useJson<Notable>(`/api/stats/notable?${q}`, tick)
   const daily = useJson<DailyTotals>(`/api/stats/daily?${q}`, tick)
+  const watch = useJson<WatchStats>(`/api/stats/watchlist?${q}`, tick)
   // today and yesterday, whatever the range
   const recent = useJson<DailyTotals>(`/api/stats/daily?from=${new Date(now.getTime() - 48 * 3600_000).toISOString()}&to=${now.toISOString()}`)
   const [newDay, setNewDay] = useState<string | null>(null)
@@ -154,6 +157,7 @@ export default function StatsPage() {
           }}
         />
         <DailyChart daily={daily} theme={theme} browserTz={tz} off={HISTORY_OFF} day={newDay} onDay={setNewDay} />
+        <WatchlistSection stats={watch} theme={theme} browserTz={tz} off={HISTORY_OFF} now={now.getTime()} />
         <div className="stats-grid">
           <Chart
             title="Hour × weekday"

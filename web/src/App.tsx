@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useReducer, useRef, type CSSProperties } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { useLiveData } from './api/live'
 import { PLAYBACK_SPEEDS } from './api/types'
 import { DetailPanel } from './components/DetailPanel'
 import { Header } from './components/Header'
 import { HistoryOnlyPanel } from './components/HistoryPanel'
+import { useBell, WatchAlerts } from './components/WatchAlerts'
 import { Splitter, useSplit } from './components/Splitter'
 import type { HistoryFlight } from './api/types'
 import { Deck } from './deck/Deck'
@@ -45,6 +46,11 @@ export function App() {
     })
   }, [linkedIcao, state.selected, state.historyIcao, state.historyFor, state.historyTracks, state.historyProfile])
   const historyEnabled = state.stats?.historyFlightsOpen !== undefined
+  // the header search, which also filters the table
+  const [query, setQuery] = useState(() => parseUrl(window.location.search).q)
+  useEffect(() => {
+    replaceUrl({ q: query })
+  }, [query])
 
   // a moment link (?t=…&speed=…) seeks once the server reports playback; back in live, the link loses its moment
   const pendingMoment = useRef(parseUrl(window.location.search))
@@ -70,6 +76,7 @@ export function App() {
   const [showTable, setShowTable] = usePanel('table')
   const [showLegend, setShowLegend] = usePanel('legend')
   const [chosenMode, setColorMode] = useColorMode()
+  const [bell, setBell] = useBell()
   const hasSignal = useMemo(() => [...state.aircraft.values()].some((a) => a.rssi !== undefined), [state.aircraft])
   const colorMode = hasSignal ? chosenMode : 'altitude'
   const live = state.selected === null ? undefined : state.aircraft.get(state.selected)
@@ -84,6 +91,17 @@ export function App() {
       dispatch({ type: 'selectAfterSeek', icao: f.icao })
       return true
     },
+  }
+  const replayLatest = (icao: string) => {
+    void fetch(`/api/history/flights?icao=${encodeURIComponent(icao)}&limit=1`)
+      .then((r) => (r.ok ? (r.json() as Promise<HistoryFlight[]>) : []))
+      .then((list) => {
+        const f = list[0]
+        if (f !== undefined) {
+          playback.play(f)
+        }
+      })
+      .catch(() => undefined)
   }
   const historyOf = (icao: string, showLatest = false) =>
     historyEnabled && (
@@ -104,6 +122,12 @@ export function App() {
         state={state}
         dispatch={dispatch}
         panels={{ table: showTable, onTable: setShowTable, legend: showLegend, onLegend: setShowLegend }}
+        bell={{ on: bell, onChange: setBell }}
+        search={{
+          text: query,
+          onText: setQuery,
+          replay: pb !== null && historyEnabled ? { tapeStart: pb.tapeStart, play: replayLatest } : undefined,
+        }}
       />
       <Deck state={state} send={send} dispatch={dispatch} />
       <main
@@ -111,7 +135,14 @@ export function App() {
         style={showTable ? ({ '--split': `${split}%` } as CSSProperties) : undefined}
       >
         <div className="map-pane">
-          <LiveMap state={state} dispatch={dispatch} showLegend={showLegend} colorMode={chosenMode} onColorMode={setColorMode} />
+          <LiveMap
+            state={state}
+            dispatch={dispatch}
+            showLegend={showLegend}
+            colorMode={chosenMode}
+            onColorMode={setColorMode}
+            query={query}
+          />
           {selected && (
             <DetailPanel
               aircraft={selected}
@@ -120,12 +151,20 @@ export function App() {
               reference={historyEnabled}
               editing={state.editing === selected.icao}
               gone={live === undefined}
+              watchlist={state.watchlist}
             >
               {historyOf(selected.icao)}
             </DetailPanel>
           )}
           {!selected && historyEnabled && state.historyIcao !== null && (
-            <HistoryOnlyPanel key={state.historyIcao} icao={state.historyIcao} dispatch={dispatch} moment={moment}>
+            <HistoryOnlyPanel
+              key={state.historyIcao}
+              icao={state.historyIcao}
+              dispatch={dispatch}
+              moment={moment}
+              watchlist={state.watchlist}
+              editing={state.editing === state.historyIcao}
+            >
               {historyOf(state.historyIcao, true)}
             </HistoryOnlyPanel>
           )}
@@ -133,10 +172,18 @@ export function App() {
         {showTable && (
           <>
             <Splitter onChange={setSplit} />
-            <AircraftTable aircraft={state.aircraft} selected={state.selected} dispatch={dispatch} colorMode={colorMode} />
+            <AircraftTable
+              aircraft={state.aircraft}
+              selected={state.selected}
+              dispatch={dispatch}
+              colorMode={colorMode}
+              watchlist={state.watchlist}
+              query={query}
+            />
           </>
         )}
       </main>
+      <WatchAlerts alerts={state.watchAlerts} alertSeq={state.alertSeq} bell={bell} dispatch={dispatch} />
     </div>
   )
 }

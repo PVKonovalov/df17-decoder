@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/PVKonovalov/df17-decoder/internal/history"
 	"github.com/PVKonovalov/df17-decoder/internal/playback"
 	"github.com/PVKonovalov/df17-decoder/internal/tracker"
 	"github.com/gorilla/websocket"
@@ -26,7 +27,7 @@ const (
 )
 
 // wsMessage is one WebSocket text message: Type is "receiver", "map", "trails", "coverage", "coverageGrid",
-// "trailPoints", "aircraft", "stats", "playback" or "error".
+// "watchlist", "trailPoints", "aircraft", "stats", "playback" or "error".
 type wsMessage struct {
 	Type string `json:"type"`
 	Data any    `json:"data"`
@@ -115,7 +116,7 @@ func parseControl(raw []byte) (wsControl, error) {
 // ws serves GET /api/ws: "receiver", "map" and "trails" once, then "trailPoints" (points not sent yet on this
 // connection), "aircraft" (sorted by ICAO), "stats" and, with playback enabled, "playback" immediately and every
 // StreamInterval; "coverage" immediately and every CoverageInterval, and "coverageGrid" immediately and every
-// GridInterval, until the client goes away or the server shuts down (close 1001). A client "playback" message
+// GridInterval, "watchlist" (with history) immediately and in the next update after every change, until the client goes away or the server shuts down (close 1001). A client "playback" message
 // switches the connection to a playback session: trails, trailPoints and aircraft then come from the session (a
 // full "trails" after every seek), stats and coverage stay live. Invalid control messages get an "error" message.
 // A client that stops answering pings or reading is dropped.
@@ -158,6 +159,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 		seq     uint64 // the session's seek count the trails were sent for
 		gapSeq  uint64
 		sent    = map[string]int64{}
+		watch   = ^uint64(0) // the watchlist change count sent
 	)
 	defer func() {
 		if sess != nil {
@@ -173,7 +175,18 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 		sess, changed = nil, nil
 		return fullTrails(s.Tracker)
 	}
+	sendWatchlist := func() error {
+		if s.History == nil || s.History.WatchSeq() == watch {
+			return nil
+		}
+		var list []history.WatchEntry
+		list, watch = s.History.Watchlist()
+		return send("watchlist", list)
+	}
 	update := func() error {
+		if err := sendWatchlist(); err != nil {
+			return err
+		}
 		tr := s.Tracker
 		status := wsPlayback{Mode: "live", T: s.Now(), Speed: 1, Playing: true}
 		if sess != nil {

@@ -1,6 +1,6 @@
 import { MAX_TRACK_IDS } from '../api/history'
 import { PLAYBACK_SPEEDS } from '../api/types'
-import { COLUMN_IDS, DEFAULT_SORT, type ColumnId, type Filter, type Sort } from '../table/rows'
+import { COLUMN_IDS, DEFAULT_SORT, type ColumnId, type Sort, type Filter } from '../table/rows'
 
 /**
  * UrlState is what a shareable link carries: the selected aircraft, the table's filter and sort, and a moment on
@@ -11,6 +11,7 @@ export interface UrlState {
   history: string | null // an aircraft shown from its history (not on the map)
   flights: number[] // flight ids whose stored tracks are shown
   profile: number | null // the flight whose profile is open
+  q: string // the header search, which also filters the table
   filter: Filter
   sort: Sort
   t: string | null // RFC 3339 UTC
@@ -46,7 +47,7 @@ export function normalizeIcao(raw: string | null): string | null {
 }
 
 /**
- * parseUrl reads a query string: icao=738ABC, history=738ABC, flights=12,13, profile=12, q=<filter text>, pos=1 (with position only) and
+ * parseUrl reads a query string: icao=738ABC, history=738ABC, flights=12,13, profile=12, q=<search text>, pos=1 (with position only), watched=1 (watched only) and
  * sort=<column> or sort=-<column> (descending), t=<RFC 3339> and speed=<x>. Missing or invalid values give the
  * defaults.
  */
@@ -60,7 +61,8 @@ export function parseUrl(search: string): UrlState {
     history: normalizeIcao(p.get('history')),
     flights: parseIds(p.get('flights')),
     profile: parseIds(p.get('profile'))[0] ?? null,
-    filter: { text: p.get('q') ?? '', withPosition: p.get('pos') === '1' },
+    q: p.get('q') ?? '',
+    filter: { withPosition: p.get('pos') === '1', watched: p.get('watched') === '1' },
     sort: id === undefined ? DEFAULT_SORT : { id: id satisfies ColumnId, desc },
     t: normalizeTime(p.get('t')),
     speed: parseSpeed(p.get('speed')),
@@ -92,9 +94,12 @@ export function urlWith(search: string, patch: Partial<UrlState>): string {
   if (patch.profile !== undefined) {
     put('profile', patch.profile === null ? null : String(patch.profile))
   }
+  if (patch.q !== undefined) {
+    put('q', patch.q.trim() === '' ? null : patch.q)
+  }
   if (patch.filter !== undefined) {
-    put('q', patch.filter.text)
     put('pos', patch.filter.withPosition ? '1' : null)
+    put('watched', patch.filter.watched === true ? '1' : null)
   }
   if (patch.sort !== undefined) {
     const { id, desc } = patch.sort

@@ -91,6 +91,8 @@ type Store struct {
 	live liveSnapshots                 // counters at hour boundaries and silent minutes (RunRollups)
 	src  atomic.Pointer[RollupSources] // set by RunRollups
 	cur  currentCache                  // the partial current hour, for the stats API
+
+	watch watchCache // the watchlist, read by every WebSocket update
 }
 
 // dsn builds the modernc.org/sqlite DSN for file with the given pragmas, in order.
@@ -175,7 +177,7 @@ func (s *Store) init() error {
 	if err := s.db.QueryRow(`SELECT coalesce(max(id), 0) FROM flights`).Scan(&s.lastID); err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
-	return nil
+	return s.loadWatchlist()
 }
 
 // openFlights loads the flights still open, with their positions of the last ResumeTrail before their last_seen.

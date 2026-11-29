@@ -191,6 +191,7 @@ func (s *Store) fillMaxDistance(after int64) (n int, last int64, err error) {
 type AircraftMatch struct {
 	ICAO         string    `json:"icao"`
 	LastCallsign string    `json:"lastCallsign,omitempty"`
+	Registration string    `json:"registration,omitempty"` // entered by the user (aircraft_info)
 	Callsigns    []string  `json:"callsigns"`
 	Country      string    `json:"country,omitempty"`
 	LastSeen     time.Time `json:"lastSeen"`
@@ -218,12 +219,19 @@ func MatchesSearch(q, icao, callsign string) bool {
 	return strings.HasPrefix(callsign, q) || len(q) >= 3 && strings.Contains(callsign, q)
 }
 
+// compactRegistration drops the dashes and spaces of a registration, so "4XEKA" finds "4X-EKA".
+func compactRegistration(v string) string {
+	return strings.NewReplacer("-", "", " ", "").Replace(v)
+}
+
 func escapeLike(v string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)
 }
 
-// Search returns up to limit aircraft whose address starts with q (1–6 hex digits) or whose callsign starts with q
-// or, for 3 or more characters, contains it; live ones (by live) first, then by last seen, newest first.
+// Search returns up to limit aircraft whose address starts with q (1–6 hex digits), whose callsign starts with q
+// or, for 3 or more characters, contains it, or whose registration (aircraft_info; dashes and spaces ignored on both
+// sides) does the same; live ones (by live) first, then by last seen, newest first. Aircraft never seen nor live
+// are left out.
 func (s *Store) Search(ctx context.Context, q string, limit int, live func(icao string) bool) ([]AircraftMatch, error) {
 	q = NormalizeSearch(q)
 	out := []AircraftMatch{}
@@ -238,15 +246,24 @@ func (s *Store) Search(ctx context.Context, q string, limit int, live func(icao 
 	if len(q) >= 3 {
 		sub = "%" + escapeLike(q) + "%"
 	}
+	reg := any(nil)
+	if r := compactRegistration(q); r != "" {
+		pat := escapeLike(r) + "%"
+		if len(r) >= 3 {
+			pat = "%" + pat
+		}
+		reg = pat
+	}
 	rows, err := s.ro.QueryContext(ctx, `WITH c AS (
 			SELECT icao FROM aircraft_seen WHERE icao >= ?1 AND icao < ?1 || '~'
 			UNION SELECT icao FROM flights WHERE icao >= ?1 AND icao < ?1 || '~'
 			UNION SELECT icao FROM flights WHERE callsign >= ?2 AND callsign < ?2 || '~'
 			UNION SELECT icao FROM aircraft_seen WHERE last_callsign >= ?2 AND last_callsign < ?2 || '~'
 			UNION SELECT icao FROM flights WHERE callsign LIKE ?3 ESCAPE '\'
-			UNION SELECT icao FROM aircraft_seen WHERE last_callsign LIKE ?3 ESCAPE '\')
+			UNION SELECT icao FROM aircraft_seen WHERE last_callsign LIKE ?3 ESCAPE '\'
+			UNION SELECT icao FROM aircraft_info WHERE upper(replace(replace(registration, '-', ''), ' ', '')) LIKE ?4 ESCAPE '\')
 		SELECT c.icao, max(coalesce((SELECT last_seen FROM aircraft_seen a WHERE a.icao = c.icao), 0),
-			coalesce((SELECT max(last_seen) FROM flights f WHERE f.icao = c.icao), 0)) FROM c`, hex, q, sub)
+			coalesce((SELECT max(last_seen) FROM flights f WHERE f.icao = c.icao), 0)) FROM c`, hex, q, sub, reg)
 	if err != nil {
 		return nil, fmt.Errorf("history: %w", err)
 	}
@@ -263,7 +280,9 @@ func (s *Store) Search(ctx context.Context, q string, limit int, live func(icao 
 			return nil, fmt.Errorf("history: %w", err)
 		}
 		c.live = live != nil && live(c.icao)
-		cs = append(cs, c)
+		if c.last > 0 || c.live {
+			cs = append(cs, c)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -329,6 +348,12 @@ func (s *Store) match(ctx context.Context, icao string) (AircraftMatch, error) {
 		m.LastCallsign = seenCallsign.String
 		m.Callsigns = append(m.Callsigns, seenCallsign.String)
 	}
+	var reg sql.NullString
+	if err := s.ro.QueryRowContext(ctx, `SELECT registration FROM aircraft_info WHERE icao = ?`, icao).Scan(&reg); err != nil &&
+		!errors.Is(err, sql.ErrNoRows) {
+		return m, fmt.Errorf("history: %w", err)
+	}
+	m.Registration = reg.String
 	m.LastSeen = time.UnixMilli(max(seenLast.Int64, flightsLast.Int64)).UTC()
 	m.Flights = seenFlights + open
 	m.ADSB = seenADSB.Bool || flightsADSB.Bool

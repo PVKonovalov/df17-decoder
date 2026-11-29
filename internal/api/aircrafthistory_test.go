@@ -24,8 +24,8 @@ import (
 )
 
 // fakeAircraftHandler serves a store holding AB12CD (FAKE101 at hT0, FAKE777 at +3 h, with 2 positions), C0FFEE
-// (Mode-S at +1 h) and a tape covering hT0 + 2 h … + 4 h. The tracker has C0FFEE and BEEF01 (FAKE900, not stored)
-// live.
+// (Mode-S at +1 h) and a tape covering hT0 + 2 h … + 4 h. The tracker has C0FFEE and BEEF01 (FAKE900, not stored,
+// registration N-FAKE1 entered) live.
 func fakeAircraftHandler(t *testing.T) http.Handler {
 	t.Helper()
 	store, err := history.Open(history.Options{File: filepath.Join(t.TempDir(), "h.db"), Location: time.UTC})
@@ -49,6 +49,9 @@ func fakeAircraftHandler(t *testing.T) http.Handler {
 	}
 	cancel()
 	wg.Wait()
+	if _, err := store.PutAircraftInfo(context.Background(), history.AircraftInfo{ICAO: "BEEF01", Registration: "N-FAKE1"}); err != nil {
+		t.Fatal(err)
+	}
 
 	dir := filepath.Join(t.TempDir(), "tape")
 	rec, err := tape.New(tape.Options{Dir: dir})
@@ -97,6 +100,10 @@ func TestHistorySearch(t *testing.T) {
 	if !slices.Equal(ids, []string{"BEEF01", "AB12CD"}) || !got[0].Live || got[0].LastCallsign != "FAKE900" || got[1].Live ||
 		got[1].Flights != 2 || got[1].LastCallsign != "FAKE777" {
 		t.Errorf("search fake: %+v", got)
+	}
+	if getJSON(t, h, "/api/history/search?q=nfake", &got); len(got) != 1 || got[0].ICAO != "BEEF01" || !got[0].Live ||
+		got[0].Registration != "N-FAKE1" || got[0].LastCallsign != "FAKE900" || got[0].LastSeen.Year() < 2000 {
+		t.Errorf("search by registration of a live aircraft not stored: %+v", got)
 	}
 	if getJSON(t, h, "/api/history/search?q=c0", &got); len(got) != 1 || !got[0].Live || got[0].Flights != 1 {
 		t.Errorf("search c0: %+v", got)

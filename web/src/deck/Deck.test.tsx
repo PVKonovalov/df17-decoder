@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Playback, PlaybackControl, Stats } from '../api/types'
 import { initialState, type State } from '../state/reducer'
@@ -22,7 +22,6 @@ const live: Playback = {
 const playback: Playback = { ...live, mode: 'playback', t: new Date(now.getTime() - 600_000).toISOString(), speed: 4 }
 
 const eventT = new Date(now.getTime() - 600_000)
-const flightFirst = new Date(now.getTime() - 1_200_000)
 
 function respond(url: string): unknown {
   if (url.startsWith('/api/history/timeline')) {
@@ -33,12 +32,6 @@ function respond(url: string): unknown {
       buckets: Array.from({ length: 200 }, (_, i) => [i % 7, i % 3]),
       events: [{ t: eventT.toISOString(), flightId: 7, icao: '40621D', squawk: '7700' }],
     }
-  }
-  if (url.startsWith('/api/history/flights')) {
-    return [
-      { id: 7, icao: '4840D6', callsign: 'KLM1023', adsb: true, firstSeen: flightFirst.toISOString(), lastSeen: now.toISOString(), closed: true },
-      { id: 1, icao: '4840D6', callsign: 'KLM1023', adsb: true, firstSeen: '2020-01-01T00:00:00Z', lastSeen: '2020-01-01T01:00:00Z', closed: true },
-    ]
   }
   return { spans: [] }
 }
@@ -124,9 +117,8 @@ describe('Deck', () => {
 describe('Deck with history', () => {
   const withHistory = { ...tape, historyFlightsOpen: 3 } as unknown as Stats
 
-  it('hides the strip and search without history', () => {
+  it('hides the strip without history', () => {
     setup({ playback })
-    expect(screen.queryByLabelText(/Find a flight/)).toBeNull()
     expect(document.querySelector('.timeline-density')).toBeNull()
   })
 
@@ -136,23 +128,5 @@ describe('Deck with history', () => {
     expect(document.querySelector('.density-all')?.getAttribute('d')).toMatch(/^M/)
     fireEvent.click(marker)
     expect(sent).toEqual([{ action: 'seek', t: new Date(eventT.getTime() - 30_000).toISOString() }])
-  })
-
-  it('finds a flight, seeks to it and selects it after the seek', async () => {
-    const { sent, dispatch } = setup({ playback: live, stats: withHistory })
-    fireEvent.change(screen.getByLabelText(/Find a flight/), { target: { value: 'klm' } })
-    const options = await screen.findAllByRole('option', {}, { timeout: 2000 })
-    expect(options).toHaveLength(2)
-    const old = options[1]?.querySelector('button')
-    expect(old?.disabled).toBe(true) // before the tape starts
-    const first = options[0]?.querySelector('button')
-    if (!first) {
-      throw new Error('no result button')
-    }
-    fireEvent.click(first)
-    await waitFor(() => {
-      expect(sent).toEqual([{ action: 'seek', t: new Date(flightFirst.getTime() - 30_000).toISOString() }])
-    })
-    expect(dispatch).toHaveBeenCalledWith({ type: 'selectAfterSeek', icao: '4840D6' })
   })
 })

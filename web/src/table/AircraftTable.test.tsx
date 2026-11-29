@@ -91,11 +91,30 @@ describe('AircraftTable', () => {
     expect(rowIcaos()).toEqual(['4CA001', '738002', '738003', '738001'])
   })
 
-  it('filters by text and by position', () => {
+  it('highlights the rows found by the search, keeps the others, and scrolls to the first once per text', () => {
+    const found = () =>
+      screen
+        .getAllByRole('row')
+        .filter((r) => r.classList.contains('found'))
+        .map((r) => r.getAttribute('data-icao'))
+    scrollIntoView.mockClear()
+    const { rerender } = render(<AircraftTable aircraft={fleet} selected={null} dispatch={vi.fn()} query="isr" />)
+    expect(rowIcaos()).toHaveLength(4)
+    expect(found()).toEqual(['738002'])
+    expect(screen.getByText(/4 shown · 1 found/)).toBeDefined()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    rerender(<AircraftTable aircraft={new Map(fleet)} selected={null} dispatch={vi.fn()} query="isr" />)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1) // a new snapshot doesn't scroll again
+    rerender(<AircraftTable aircraft={fleet} selected={null} dispatch={vi.fn()} query="1200" />)
+    expect(found()).toEqual(['738003'])
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    rerender(<AircraftTable aircraft={fleet} selected={null} dispatch={vi.fn()} query="" />)
+    expect(found()).toEqual([])
+    expect(screen.queryByRole('searchbox')).toBeNull()
+  })
+
+  it('filters by position', () => {
     setup()
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter' }), { target: { value: 'isr' } })
-    expect(rowIcaos()).toEqual(['738002'])
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter' }), { target: { value: '' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'with position' }))
     expect(rowIcaos()).not.toContain('738003')
   })
@@ -132,14 +151,11 @@ describe('AircraftTable', () => {
     expect(screen.queryByRole('columnheader', { name: /RSSI/ })).toBeNull()
   })
 
-  it('starts from the filter and sort in the URL and writes changes back', () => {
+  it('starts from the filter and sort in the URL and writes changes back, leaving q to the search', () => {
     window.history.replaceState(null, '', '/?q=73800&pos=1&sort=-altitude')
-    setup()
-    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter' }).value).toBe('73800')
-    expect(rowIcaos()).toEqual(['738002', '738001'])
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter' }), { target: { value: '' } })
-    expect(window.location.search).toBe('?pos=1&sort=-altitude')
+    render(<AircraftTable aircraft={fleet} selected={null} dispatch={vi.fn()} query="73800" />)
+    expect(rowIcaos()).toEqual(['4CA001', '738002', '738001'])
     fireEvent.click(screen.getByRole('checkbox'))
-    expect(window.location.search).toBe('?sort=-altitude')
+    expect(window.location.search).toBe('?q=73800&sort=-altitude')
   })
 })

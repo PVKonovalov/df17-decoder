@@ -13,7 +13,8 @@ describe('parseUrl', () => {
       history: null,
       flights: [],
       profile: null,
-      filter: { text: '', withPosition: false },
+      q: '',
+      filter: { withPosition: false, watched: false },
       sort: DEFAULT_SORT,
       t: null,
       speed: null,
@@ -21,12 +22,13 @@ describe('parseUrl', () => {
   })
 
   it('reads the selection, filter and sort', () => {
-    expect(parseUrl('?icao=738abc&q=ELY&pos=1&sort=-altitude')).toEqual({
+    expect(parseUrl('?icao=738abc&q=ELY&pos=1&watched=1&sort=-altitude')).toEqual({
       icao: '738ABC',
       history: null,
       flights: [],
       profile: null,
-      filter: { text: 'ELY', withPosition: true },
+      q: 'ELY',
+      filter: { withPosition: true, watched: true },
       sort: { id: 'altitude', desc: true },
       t: null,
       speed: null,
@@ -61,12 +63,13 @@ describe('urlWith', () => {
   it('writes non-default values, drops defaults and keeps other parameters', () => {
     const full = urlWith('?debug=1', {
       icao: '738ABC',
-      filter: { text: 'EL Y', withPosition: true },
+      q: 'EL Y',
+      filter: { withPosition: true, watched: true },
       sort: { id: 'altitude', desc: true },
     })
-    expect(full).toBe('?debug=1&icao=738ABC&q=EL+Y&pos=1&sort=-altitude')
-    expect(parseUrl(full).filter.text).toBe('EL Y')
-    expect(urlWith(full, { icao: null, filter: { text: '', withPosition: false }, sort: DEFAULT_SORT })).toBe('?debug=1')
+    expect(full).toBe('?debug=1&icao=738ABC&q=EL+Y&pos=1&watched=1&sort=-altitude')
+    expect(parseUrl(full).q).toBe('EL Y')
+    expect(urlWith(full, { icao: null, q: ' ', filter: { withPosition: false }, sort: DEFAULT_SORT })).toBe('?debug=1')
     expect(urlWith('?icao=738ABC', { icao: null })).toBe('')
     expect(urlWith('?q=x', { icao: '738ABC' })).toBe('?q=x&icao=738ABC')
   })

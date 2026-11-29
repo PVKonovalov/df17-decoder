@@ -2,6 +2,7 @@
   "match": {
     "icao": "AB12CD",
     "lastCallsign": "FAKE777",
+    "registration": "N-FAKE1",
     "callsigns": [
       "FAKE777",
       "FAKE101"

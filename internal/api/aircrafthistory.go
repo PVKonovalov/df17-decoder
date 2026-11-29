@@ -29,8 +29,8 @@ func (s *server) liveAircraft() map[string]tracker.Aircraft {
 }
 
 // historySearch serves GET /api/history/search?q=&limit=20: aircraft (not flights) whose address starts with q (hex)
-// or whose callsign starts with or, from 3 characters, contains q; live first, then by last seen. Live aircraft
-// not yet written to the history are included.
+// or whose callsign or entered registration (dashes and spaces ignored) starts with or, from 3 characters, contains
+// q; live first, then by last seen. Live aircraft not yet written to the history are included.
 func (s *server) historySearch(w http.ResponseWriter, r *http.Request) {
 	if !s.historyStore(w) {
 		return
@@ -59,19 +59,18 @@ func (s *server) historySearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := map[string]bool{}
-	for _, m := range found {
+	for i, m := range found {
 		known[m.ICAO] = true
+		if a, ok := live[m.ICAO]; ok && m.Flights == 0 { // found by registration before its first stored flight
+			found[i] = liveMatch(a)
+			found[i].Registration = m.Registration
+		}
 	}
 	for _, a := range live {
 		if known[a.ICAO] || !history.MatchesSearch(q, a.ICAO, a.Callsign) {
 			continue
 		}
-		m := history.AircraftMatch{ICAO: a.ICAO, LastCallsign: a.Callsign, Callsigns: []string{}, Country: a.Country,
-			LastSeen: a.LastSeen, Flights: 1, ADSB: a.ADSB, Live: true}
-		if a.Callsign != "" {
-			m.Callsigns = append(m.Callsigns, a.Callsign)
-		}
-		found = append(found, m)
+		found = append(found, liveMatch(a))
 	}
 	slices.SortStableFunc(found, func(a, b history.AircraftMatch) int {
 		if a.Live != b.Live {
@@ -83,6 +82,16 @@ func (s *server) historySearch(w http.ResponseWriter, r *http.Request) {
 		return cmp.Or(b.LastSeen.Compare(a.LastSeen), cmp.Compare(a.ICAO, b.ICAO))
 	})
 	writeJSON(w, http.StatusOK, found[:min(len(found), limit)])
+}
+
+// liveMatch is the search result of a live aircraft with no stored flight.
+func liveMatch(a tracker.Aircraft) history.AircraftMatch {
+	m := history.AircraftMatch{ICAO: a.ICAO, LastCallsign: a.Callsign, Callsigns: []string{}, Country: a.Country,
+		LastSeen: a.LastSeen, Flights: 1, ADSB: a.ADSB, Live: true}
+	if a.Callsign != "" {
+		m.Callsigns = append(m.Callsigns, a.Callsign)
+	}
+	return m
 }
 
 // historyAircraft serves GET /api/history/aircraft/{icao}: the address's summary over all time and over the

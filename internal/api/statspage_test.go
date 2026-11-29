@@ -176,6 +176,8 @@ func TestStatsContract(t *testing.T) {
 		"operator": &history.OperatorCount{}, "rangeDay": &history.RangeDay{}, "altitude": &history.AltitudeBand{},
 		"notable": &history.Notable{}, "notableEvent": &history.NotableEvent{},
 		"daily": &history.DailyTotals{}, "newAircraft": &history.NewAircraft{},
+		"watchStats": &history.WatchStats{}, "watchedAircraft": &history.WatchedAircraft{},
+		"watchDay": &history.WatchDay{}, "watchEntry": &history.WatchEntry{},
 	} {
 		populate(t, reflect.ValueOf(v).Elem())
 		got, err := json.Marshal(v)

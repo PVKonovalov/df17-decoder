@@ -13,7 +13,7 @@ const ac = (icao: string, extra: Partial<Aircraft> = {}): Aircraft => ({
   adsb: false,
   ...extra,
 })
-const all: Filter = { text: '', withPosition: false }
+const all: Filter = { withPosition: false }
 const ids = (rows: Aircraft[]) => rows.map((a) => a.icao)
 
 describe('visibleRows sort', () => {
@@ -74,17 +74,14 @@ describe('visibleRows filter', () => {
     ac('738DEF', { callsign: 'ISR22' }),
   ]
 
-  it('matches callsign, ICAO and squawk case-insensitively', () => {
-    expect(ids(visibleRows(list, { text: 'ely', withPosition: false }, null, NOW))).toEqual(['738ABC'])
-    expect(ids(visibleRows(list, { text: ' 738 ', withPosition: false }, null, NOW)).sort()).toEqual([
-      '738ABC',
-      '738DEF',
-    ])
-    expect(ids(visibleRows(list, { text: '1200', withPosition: false }, null, NOW))).toEqual(['4CA123'])
+  it('filters to aircraft with position', () => {
+    expect(ids(visibleRows(list, { withPosition: true }, null, NOW))).toEqual(['738ABC'])
   })
 
-  it('filters to aircraft with position', () => {
-    expect(ids(visibleRows(list, { text: '', withPosition: true }, null, NOW))).toEqual(['738ABC'])
+  it('filters to watched aircraft', () => {
+    const watched = new Map([['4CA123', {}]])
+    expect(ids(visibleRows(list, { withPosition: false, watched: true }, null, NOW, watched))).toEqual(['4CA123'])
+    expect(visibleRows(list, { withPosition: false, watched: true }, null, NOW, null)).toEqual([])
   })
 })
 

@@ -116,5 +116,75 @@
     "country": "United States",
     "firstSeen": "2026-11-25T06:12:40Z",
     "adsb": true
+  },
+  "watchStats": {
+    "timezone": "Europe/Berlin",
+    "aircraft": [
+      {
+        "icao": "AB12CD",
+        "note": "Fictional test airframe",
+        "added": "2026-11-20T09:00:00Z",
+        "country": "United States",
+        "callsign": "FAKE777",
+        "firstSeen": "2026-10-02T14:20:00Z",
+        "lastSeen": "2026-11-25T08:40:00Z",
+        "totalFlights": 42,
+        "live": false,
+        "flights": 3,
+        "daysSeen": 2,
+        "maxDistanceNm": 151.4
+      }
+    ],
+    "days": [
+      {
+        "day": "2026-11-25",
+        "aircraft": 1,
+        "partial": false
+      }
+    ],
+    "recent": [
+      {
+        "id": 7,
+        "icao": "AB12CD",
+        "callsign": "FAKE777",
+        "squawk": "1000",
+        "category": "A3",
+        "country": "United States",
+        "adsb": true,
+        "firstSeen": "2026-11-25T08:00:00Z",
+        "lastSeen": "2026-11-25T08:40:00Z",
+        "closed": true,
+        "points": 120,
+        "maxAlt": 36000,
+        "minDistanceNm": 8.2,
+        "maxDistanceNm": 151.4,
+        "durationS": 2400,
+        "onTape": true
+      }
+    ]
+  },
+  "watchedAircraft": {
+    "icao": "AB12CD",
+    "note": "Fictional test airframe",
+    "added": "2026-11-20T09:00:00Z",
+    "country": "United States",
+    "callsign": "FAKE777",
+    "firstSeen": "2026-10-02T14:20:00Z",
+    "lastSeen": "2026-11-25T08:40:00Z",
+    "totalFlights": 42,
+    "live": false,
+    "flights": 3,
+    "daysSeen": 2,
+    "maxDistanceNm": 151.4
+  },
+  "watchDay": {
+    "day": "2026-11-25",
+    "aircraft": 1,
+    "partial": false
+  },
+  "watchEntry": {
+    "icao": "AB12CD",
+    "note": "Fictional test airframe",
+    "added": "2026-11-20T09:00:00Z"
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch } from 'react'
 import type { Action } from '../state/reducer'
+import type { WatchEntry } from './watchlist'
 import type { Aircraft, Coverage, CoverageGrid, MapConfig, Playback, PlaybackControl, Receiver, Stats, TrackPoint } from './types'
 
 export const RECONNECT_MIN_MS = 1000
@@ -89,6 +90,8 @@ export function toAction(raw: unknown): Action | null {
         typeof data.playing === 'boolean'
         ? { type: 'playback', playback: data as unknown as Playback }
         : null
+    case 'watchlist':
+      return Array.isArray(data) ? { type: 'watchlist', list: data as WatchEntry[] } : null
     case 'error':
       return isObject(data) && typeof data.message === 'string' ? { type: 'playbackError', message: data.message } : null
     default:

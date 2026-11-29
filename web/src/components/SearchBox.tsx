@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type Dispatch } from 'react'
 import type { AircraftMatch } from '../api/history'
 import type { Aircraft } from '../api/types'
+import { flightSeek } from '../deck/history'
 import { isTyping } from '../deck/tape'
 import type { Action } from '../state/reducer'
 
@@ -31,11 +32,27 @@ export function matchesQuery(q: string, icao: string, callsign: string | undefin
   return callsign.startsWith(q) || (q.length >= 3 && callsign.includes(q))
 }
 
-/** liveMatches searches the aircraft on the map, newest first, as search results without history counts. */
-export function liveMatches(aircraft: ReadonlyMap<string, Aircraft>, q: string, limit = SEARCH_LIMIT): AircraftMatch[] {
+const SQUAWK_RE = /^[0-7]{4}$/
+
+/** matchesSquawk: a 4-digit octal q equals the live aircraft's squawk (the history doesn't search squawks). */
+export function matchesSquawk(q: string, squawk: string | undefined): boolean {
+  return SQUAWK_RE.test(q) && squawk === q
+}
+
+/** matchesLive: the header search text q finds the live aircraft a (ICAO, callsign or squawk), as the list does. */
+export function matchesLive(q: string, a: Aircraft): boolean {
+  const n = normalizeQuery(q)
+  return n !== '' && (matchesSquawk(n, a.squawk) || matchesQuery(n, a.icao, a.callsign))
+}
+
+/**
+ * liveMatches searches the aircraft on the map (ICAO, callsign, or squawk; squawkOnly: only those the history search
+ * can't find), newest first, as search results without history counts.
+ */
+export function liveMatches(aircraft: ReadonlyMap<string, Aircraft>, q: string, limit = SEARCH_LIMIT, squawkOnly = false): AircraftMatch[] {
   const n = normalizeQuery(q)
   return [...aircraft.values()]
-    .filter((a) => matchesQuery(n, a.icao, a.callsign))
+    .filter((a) => matchesSquawk(n, a.squawk) || (!squawkOnly && matchesQuery(n, a.icao, a.callsign)))
     .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || a.icao.localeCompare(b.icao))
     .slice(0, limit)
     .map((a) => ({
@@ -97,24 +114,42 @@ function useSearch(text: string, history: boolean, aircraft: ReadonlyMap<string,
   if (!history) {
     return liveMatches(aircraft, query)
   }
-  return found?.q === query ? found.rows : null
+  if (found?.q !== query) {
+    return null
+  }
+  const bySquawk = liveMatches(aircraft, query, SEARCH_LIMIT, true)
+  return [...bySquawk, ...found.rows.filter((m) => !bySquawk.some((l) => l.icao === m.icao))].slice(0, SEARCH_LIMIT)
+}
+
+/** Replay plays an aircraft's latest stored flight from the tape, which starts at tapeStart. */
+export interface Replay {
+  tapeStart: string | undefined
+  play: (icao: string) => void
 }
 
 /**
- * SearchBox finds aircraft by ICAO address or callsign: with history, every aircraft ever seen (live ones first),
- * else the aircraft on the map. Arrow keys move, Enter picks, Esc closes, and "/" focuses it from anywhere outside
- * a form field. Picking dispatches showHistory: an aircraft on the map is selected, any other opens its history.
+ * SearchBox is the one search of the map page: text (owned by the caller) also highlights the found aircraft in the
+ * table and on the map. The list
+ * finds aircraft by ICAO address, callsign, registration (history only) or (live) squawk: with history, every aircraft ever seen (live ones
+ * first), else the aircraft on the map. Arrow keys move, Enter picks, Esc closes the list and then clears the text,
+ * and "/" focuses it from anywhere outside a form field. Picking dispatches showHistory: an aircraft on the map is
+ * selected, any other opens its history. With replay, stored aircraft get ▶, which plays their latest flight.
  */
 export function SearchBox({
   aircraft,
   history,
   dispatch,
+  text,
+  onText,
+  replay,
 }: {
   aircraft: ReadonlyMap<string, Aircraft>
   history: boolean
   dispatch: Dispatch<Action>
+  text: string
+  onText: (text: string) => void
+  replay?: Replay | undefined
 }) {
-  const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -147,8 +182,13 @@ export function SearchBox({
       <input
         ref={input}
         type="search"
-        placeholder={history ? 'Search aircraft  /' : 'Search the map  /'}
-        aria-label={history ? 'Search aircraft by ICAO or callsign' : 'Search the aircraft on the map by ICAO or callsign'}
+        placeholder={history ? 'ICAO, callsign, registration  /' : 'Search the map  /'}
+        title={history ? 'ICAO address, callsign, registration (entered with Edit) or squawk; "/" jumps here' : undefined}
+        aria-label={
+          history
+            ? 'Search aircraft by ICAO, callsign, registration or squawk'
+            : 'Search the aircraft on the map by ICAO, callsign or squawk'
+        }
         role="combobox"
         aria-expanded={shown}
         aria-controls={listId}
@@ -157,7 +197,7 @@ export function SearchBox({
         maxLength={16}
         value={text}
         onChange={(e) => {
-          setText(e.target.value)
+          onText(e.target.value)
           setActive(0)
           setOpen(true)
         }}
@@ -169,9 +209,11 @@ export function SearchBox({
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
+            e.preventDefault()
             if (shown) {
-              e.preventDefault()
               setOpen(false)
+            } else if (text !== '') {
+              onText('')
             } else {
               input.current?.blur()
             }
@@ -214,7 +256,18 @@ export function SearchBox({
               <span className="search-main">
                 <strong>{m.icao}</strong>
                 {m.lastCallsign !== undefined && <span>{m.lastCallsign}</span>}
+                {m.registration !== undefined && <span className="search-reg">{m.registration}</span>}
                 {m.live ? <span className="search-live">live</span> : <span className="muted">{lastSeenText(m.lastSeen)}</span>}
+                {replay && !m.live && m.flights > 0 && (
+                  <PlayButton
+                    onTape={flightSeek(m.lastSeen, m.lastSeen, replay.tapeStart) !== null}
+                    onPlay={() => {
+                      replay.play(m.icao)
+                      setOpen(false)
+                      input.current?.blur()
+                    }}
+                  />
+                )}
               </span>
               <span className="search-sub muted">
                 {[
@@ -230,5 +283,23 @@ export function SearchBox({
         </ul>
       )}
     </div>
+  )
+}
+
+function PlayButton({ onTape, onPlay }: { onTape: boolean; onPlay: () => void }) {
+  return (
+    <button
+      type="button"
+      className="search-play"
+      disabled={!onTape}
+      aria-label="Replay the latest flight"
+      title={onTape ? 'Replay the latest flight' : 'The latest flight is no longer on the tape'}
+      onClick={(e) => {
+        e.stopPropagation()
+        onPlay()
+      }}
+    >
+      ▶
+    </button>
   )
 }

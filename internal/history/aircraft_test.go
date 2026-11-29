@@ -180,7 +180,13 @@ func icaos(ms []AircraftMatch) []string {
 func TestSearch(t *testing.T) {
 	s := searchStore(t)
 	ctx := context.Background()
-	live := func(icao string) bool { return icao == "C0FFEE" }
+	live := func(icao string) bool { return icao == "C0FFEE" || icao == "DDEEFF" }
+	for _, info := range []AircraftInfo{{ICAO: "AB34EF", Registration: "4x-eka"}, {ICAO: "DDEEFF", Registration: "N TEST1"},
+		{ICAO: "EEEEEE", Registration: "N-TEST9"}} {
+		if _, err := s.PutAircraftInfo(ctx, info); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, c := range []struct {
 		q     string
 		limit int
@@ -197,6 +203,12 @@ func TestSearch(t *testing.T) {
 		{"fake", 1, []string{"AB12CD"}},            // limit
 		{"zzz", 20, nil},                           // nothing
 		{"%", 20, nil},                             // LIKE wildcards are literal
+		{"4x-e", 20, []string{"AB34EF"}},           // registration prefix, dashes ignored
+		{"4XEKA", 20, []string{"AB34EF"}},          // registration without its dash
+		{"eka", 20, []string{"AB34EF"}},            // registration substring from 3 characters
+		{"ek", 20, nil},                            // under 3 characters: prefix only
+		{"n-te", 20, []string{"DDEEFF"}},           // live, no stored flight yet
+		{"n-test9", 20, nil},                       // neither stored nor live
 	} {
 		got, err := s.Search(ctx, c.q, c.limit, live)
 		if err != nil {
@@ -219,6 +231,9 @@ func TestSearch(t *testing.T) {
 	if m.LastCallsign != "FAKE777" || !slices.Equal(m.Callsigns, []string{"FAKE777", "FAKE101"}) || m.Flights != 2 ||
 		!m.ADSB || !m.LastSeen.Equal(t0.Add(3*time.Hour+time.Minute)) || m.Country == "" {
 		t.Errorf("AB12CD match %+v", m)
+	}
+	if reg, _ := s.Search(ctx, "4xeka", 20, nil); len(reg) != 1 || reg[0].Registration != "4x-eka" {
+		t.Errorf("registration match %+v", reg)
 	}
 	open, _ := s.Search(ctx, "c0", 20, nil)
 	if len(open) != 1 || open[0].Flights != 1 || open[0].ADSB || len(open[0].Callsigns) != 0 {
