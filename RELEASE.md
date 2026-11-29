@@ -82,3 +82,8 @@
 - 2026-11-29: Search by registration: /api/history/search matches entered registrations (dashes/spaces ignored, prefix or 3+ chars), new registration field; shown in header results.
 - 2026-11-29: The header search no longer filters the table: found aircraft are highlighted in the table (scrolled to the first) and ringed on the map.
 - 2026-11-29: Emergency alerts: a red toast and a distinct alarm when an aircraft starts squawking 7500/7600/7700 or reports an ADS-B emergency; muted with the bell button.
+- 2026-11-29: Online lookups (lookup.enabled, off by default; one provider, adsbdb built in): ✈︎? and ⇄? in the detail panel fill only empty registration, type, operator and route.
+- 2026-11-29: Test fix: TestRun_ServesAPIAfterReplayAndShutsDown closes the client's idle connections before shutdown (a spare unused connection held Shutdown 5 s).
+- 2026-11-29: Lookup icons moved into the Edit form's Aircraft/Route boxes, filling only empty inputs until Save (GET /api/lookup/*); reference GET returns 204 when empty.
+- 2026-11-29: Route lookup fills From/To with airport codes only, ICAO then IATA when known (EDDB BER → LLBG TLV).
+- 2026-11-29: lookup.timeout (default 5s, 1s–60s); every button shows hover, press and keyboard focus, and pulses while waiting (lookups, Save, search ▶).

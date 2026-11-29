@@ -61,11 +61,12 @@ func decodeReference(w http.ResponseWriter, r *http.Request, dst any, fields map
 	return true
 }
 
-// writeReference answers a reference read or write: 404 for no entry, 204 for a deletion (nothing to return).
+// writeReference answers a reference read or write: 204 (nothing to return) for no entry or a deletion. No entry
+// is a normal answer, so browsers don't log it as a failed request.
 func (s *server) writeReference(w http.ResponseWriter, v any, deleted bool, err error) {
 	switch {
 	case errors.Is(err, history.ErrNoReference):
-		writeError(w, http.StatusNotFound, "no reference entry")
+		w.WriteHeader(http.StatusNoContent)
 	case err != nil:
 		s.Logger.Error("reference", "err", err)
 		writeError(w, http.StatusInternalServerError, "reference data failed")
@@ -76,7 +77,7 @@ func (s *server) writeReference(w http.ResponseWriter, v any, deleted bool, err 
 	}
 }
 
-// aircraftInfo serves GET /api/reference/aircraft/{icao}: the user's entry for the airframe, 404 when none.
+// aircraftInfo serves GET /api/reference/aircraft/{icao}: the user's entry for the airframe, 204 when none.
 func (s *server) aircraftInfo(w http.ResponseWriter, r *http.Request) {
 	if icao, ok := s.referenceKey(w, r, "icao"); ok {
 		a, err := s.History.AircraftInfo(r.Context(), icao)
@@ -110,7 +111,7 @@ func (s *server) deleteAircraftInfo(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// route serves GET /api/reference/routes/{callsign}: the user's entry for the flight number, 404 when none.
+// route serves GET /api/reference/routes/{callsign}: the user's entry for the flight number, 204 when none.
 func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	if cs, ok := s.referenceKey(w, r, "callsign"); ok {
 		rt, err := s.History.Route(r.Context(), cs)

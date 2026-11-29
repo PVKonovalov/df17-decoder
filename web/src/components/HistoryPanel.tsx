@@ -81,6 +81,7 @@ export function HistoryOnlyPanel({
   moment,
   watchlist = null,
   editing = false,
+  lookup,
   children,
 }: {
   icao: string
@@ -88,6 +89,7 @@ export function HistoryOnlyPanel({
   moment?: Moment | undefined
   watchlist?: ReadonlyMap<string, WatchEntry> | null
   editing?: boolean
+  lookup?: string | undefined // the lookup provider when lookups are enabled
   children?: ReactNode
 }) {
   const h = useAircraftHistory(icao)
@@ -135,6 +137,7 @@ export function HistoryOnlyPanel({
           callsign={callsign}
           current={ref}
           onSaved={saved}
+          lookup={lookup}
           onClose={() => {
             setEditing(false)
           }}

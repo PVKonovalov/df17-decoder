@@ -193,7 +193,7 @@ describe('SearchBox', () => {
   })
 
   it('replays the latest flight of a stored aircraft while it is on the tape', async () => {
-    const play = vi.fn()
+    const play = vi.fn(() => Promise.resolve())
     const dispatch = vi.fn()
     const { rerender } = render(<Box aircraft={onMap} history dispatch={dispatch} replay={{ tapeStart: '2026-11-19T00:00:00Z', play }} />)
     await typeAndWait('fake')
@@ -201,6 +201,13 @@ describe('SearchBox', () => {
     expect(buttons).toHaveLength(1) // not for the live one
     fireEvent.click(buttons[0] as HTMLElement)
     expect(play).toHaveBeenCalledWith('AB34EF')
+    expect(buttons[0]?.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(buttons[0] as HTMLElement)
+    expect(play).toHaveBeenCalledTimes(1) // busy: a second click does nothing
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('listbox')).toBeNull() // closes once played
     expect(dispatch).not.toHaveBeenCalled()
 
     rerender(<Box aircraft={onMap} history dispatch={dispatch} replay={{ tapeStart: '2026-11-20T00:00:00Z', play }} />)

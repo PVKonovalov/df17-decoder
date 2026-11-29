@@ -206,6 +206,7 @@ export interface Stats {
   aircraft: number
   // flight history, present only when history.enabled
   historyFlightsOpen?: number
+  lookup?: string // the lookup provider's name when lookups are enabled
   historyPointsWritten?: number
   historyDropped?: number // events dropped because the write queue was full
   historyWriteErrors?: number

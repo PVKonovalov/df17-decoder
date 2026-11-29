@@ -98,6 +98,8 @@ func TestLoad_Errors(t *testing.T) {
 		{"tile url not http", "map:\n  tileUrl: ftp://t/{z}/{x}/{y}.png\n", []string{"map.tileUrl must be an http(s) URL"}},
 		{"tile url without placeholders", "map:\n  tileUrl: https://t.lan/tiles.png\n", []string{"{z}", "{x}", "{y}"}},
 		{"max zoom out of range", "map:\n  maxZoom: 30\n", []string{"map.maxZoom"}},
+		{"unknown lookup provider", "lookup:\n  enabled: true\n  provider: nope\n  url: ftp://x\n", []string{"lookup.provider", "lookup.url"}},
+		{"lookup timeout out of range", "lookup:\n  enabled: true\n  timeout: 500ms\n", []string{"lookup.timeout"}},
 		{"coverage dir missing", "coverage:\n  file: /no/such/dir/coverage.json\n", []string{"coverage.file", "/no/such/dir"}},
 		{"history dir missing", "history:\n  enabled: true\n  file: /no/such/dir/history.db\n", []string{"history.file", "/no/such/dir"}},
 		{"history without file", "history:\n  enabled: true\n  file: \"\"\n", []string{"history.file must be set"}},

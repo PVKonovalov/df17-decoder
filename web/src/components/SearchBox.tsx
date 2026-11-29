@@ -124,7 +124,7 @@ function useSearch(text: string, history: boolean, aircraft: ReadonlyMap<string,
 /** Replay plays an aircraft's latest stored flight from the tape, which starts at tapeStart. */
 export interface Replay {
   tapeStart: string | undefined
-  play: (icao: string) => void
+  play: (icao: string) => Promise<void> // resolves once the flight is found and the tape seeks
 }
 
 /**
@@ -261,11 +261,12 @@ export function SearchBox({
                 {replay && !m.live && m.flights > 0 && (
                   <PlayButton
                     onTape={flightSeek(m.lastSeen, m.lastSeen, replay.tapeStart) !== null}
-                    onPlay={() => {
-                      replay.play(m.icao)
-                      setOpen(false)
-                      input.current?.blur()
-                    }}
+                    onPlay={() =>
+                      replay.play(m.icao).then(() => {
+                        setOpen(false)
+                        input.current?.blur()
+                      })
+                    }
                   />
                 )}
               </span>
@@ -286,17 +287,26 @@ export function SearchBox({
   )
 }
 
-function PlayButton({ onTape, onPlay }: { onTape: boolean; onPlay: () => void }) {
+/** PlayButton plays the latest stored flight; it shows busy until onPlay settles. */
+function PlayButton({ onTape, onPlay }: { onTape: boolean; onPlay: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
   return (
     <button
       type="button"
       className="search-play"
       disabled={!onTape}
+      aria-busy={busy}
       aria-label="Replay the latest flight"
       title={onTape ? 'Replay the latest flight' : 'The latest flight is no longer on the tape'}
       onClick={(e) => {
         e.stopPropagation()
-        onPlay()
+        if (busy) {
+          return
+        }
+        setBusy(true)
+        void onPlay().finally(() => {
+          setBusy(false)
+        })
       }}
     >
       ▶

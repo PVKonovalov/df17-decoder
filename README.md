@@ -157,8 +157,10 @@ In the container, `localhost` is the container itself. Point `source.url` at the
 | `GET /api/history/flights/{id}` | One stored flight with all its track points and altitude/squawk samples, or 404 |
 | `GET /api/history/at?t=` | Every flight's last position and sample at or before `t`, at most `tracker.ttl` old: the state of the sky at `t` |
 | `GET /api/history/timeline?from=&to=&bucket=1m` | Flights active per bucket as `[ADS-B, Mode-S only]` (at most 2000 buckets) and emergency squawk events: the timeline's density strip |
-| `GET\|PUT\|DELETE /api/reference/aircraft/{icao}` | Your own data for an airframe: `registration`, `typeCode`, `typeName`, `operator` (each up to 64 characters). GET returns 404 when there is none, PUT returns the entry (204 and deletes it when every field is empty). 503 without history |
+| `GET\|PUT\|DELETE /api/reference/aircraft/{icao}` | Your own data for an airframe: `registration`, `typeCode`, `typeName`, `operator` (each up to 64 characters). GET returns 204 when there is none, PUT returns the entry (204 and deletes it when every field is empty). 503 without history |
 | `GET\|PUT\|DELETE /api/reference/routes/{callsign}` | Your own route for a callsign (1–8 letters or digits): `origin`, `destination`, the same way |
+| `GET /api/lookup/aircraft/{icao}` | What the `lookup.provider` knows about the airframe, stored nowhere: `{provider, found, aircraft: {registration, typeCode, typeName, operator}}` (`found: false` with an empty `aircraft` when it knows nothing). 502 when the provider fails, 503 when lookups or history are off |
+| `GET /api/lookup/routes/{callsign}` | The same for a flight: `{provider, found, route: {origin, destination, airline}}`, each end as airport codes, ICAO then IATA when known ("LLBG TLV"; "LEVC" without an IATA code) |
 | `GET /api/watchlist`, `PUT\|DELETE /api/watchlist/{icao}` | Your watched aircraft (`icao`, `note`, `added`). PUT takes `{"note"}` (up to 64 characters, may be empty) and keeps the first `added` time; DELETE returns 204, also when it wasn't watched. 503 without history |
 | `GET /api/storage` | Disk use of the state directory: volume size and free space, tape/database/other bytes, growth per day, steady-state sizes, days until full and until the disk guard, the oldest tape/flight/rollup, guard flags. Cached for 60 s |
 | `GET /api/stats/hourly?from=&to=` | Hourly rollups (aircraft ADS-B / Mode-S only, ADS-B aircraft by position quality, flights started, positions, messages, max range and bearing, sizes, receiver counters), plus the current hour so far (`partial`). Default the last 24 h; at most 400 days, clamped to `stats.retention` |
@@ -267,7 +269,27 @@ flights, and all of them with a file or tape source, are closed at start; a cras
 **Reference data.** Mode S doesn't carry the aircraft type or the route, so you enter them yourself, with
 **Edit** in the detail panel. They are kept in the same database, in `aircraft_info` (by ICAO address:
 registration, type code and name, operator) and `routes` (by callsign: from and to), which share their keys
-with `flights.icao` and `flights.callsign`. Retention never deletes them, and no outside service is used.
+with `flights.icao` and `flights.callsign`. Retention never deletes them.
+
+**Online lookups.** With `lookup.enabled`, the two boxes of the **Edit** form get a button next to their title:
+**✈︎?** in "Aircraft …" looks the aircraft up by ICAO address (registration, type code and name, operator) and
+**⇄?** in "Route …" looks the flight up by callsign (from and to as airport codes such as `EDDB BER` → `LLBG TLV`, and the airline into an empty Operator). They fill
+**only empty inputs**, highlighted until you change them, so nothing you typed is overwritten, and nothing is
+stored until you press **Save** (Cancel discards it). A line in the box says what was filled, or that the provider
+has nothing. Answers, "not found" included,
+are kept in memory for 24 hours. Lookups happen only when you click, but each one tells the provider an aircraft
+or callsign your receiver hears, which hints at where it is, so they are off by default.
+
+```yaml
+lookup:
+  enabled: true
+  provider: adsbdb   # one provider at a time; adsbdb (https://www.adsbdb.com) is the only one built in
+  url: ""            # API base; empty uses the provider's own
+  timeout: 5s        # how long one provider request may take, 1s–60s
+```
+
+A provider is a Go type with two methods (`Aircraft`, `Route` in `internal/lookup`) registered under a name,
+so another source can be added without touching the API or the UI.
 
 **Aircraft history.** `aircraft_seen` keeps one small row per ICAO address: first and last seen, the number of
 flights, whether it ever sent ADS-B and its last callsign. Neither `history.retention` nor `stats.retention`
@@ -491,6 +513,8 @@ there's nothing else to deploy.
   page reconnects with backoff by itself.
 - **Tape deck:** the bar under the header shows **● REC** and the playback controls, see
   [Playback](#playback).
+- **Buttons** show a tint on hover and a darker tint with a 1 px press while clicked, a ring when reached with
+  the keyboard, and pulse while they wait for the server (lookups, Save, ▶ in the search).
 - Light and dark themes follow the OS setting. On narrow screens the map sits above the table; on wide
   screens a splitter between them can be dragged.
 

@@ -8,11 +8,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // IANA zones for stats.timezone also where the system has none (distroless)
 
 	"github.com/PVKonovalov/df17-decoder/internal/geo"
+	"github.com/PVKonovalov/df17-decoder/internal/lookup"
 	"github.com/PVKonovalov/df17-decoder/internal/tape"
 	"gopkg.in/yaml.v3"
 )
@@ -50,6 +52,7 @@ type Config struct {
 	API      API      `yaml:"api"`
 	Map      Map      `yaml:"map"`
 	Coverage Coverage `yaml:"coverage"`
+	Lookup   Lookup   `yaml:"lookup"`
 	Log      Log      `yaml:"log"`
 }
 
@@ -203,6 +206,15 @@ type Coverage struct {
 	File string `yaml:"file"` // JSON file the outline is kept in across restarts; "" keeps it in memory only
 }
 
+// Lookup configures the aircraft and route lookups from one online provider, made only when the user clicks one
+// (needs history).
+type Lookup struct {
+	Enabled  bool     `yaml:"enabled"`
+	Provider string   `yaml:"provider"` // one of lookup.Providers()
+	URL      string   `yaml:"url"`      // API base; "" uses the provider's own
+	Timeout  Duration `yaml:"timeout"`  // one provider request, 1s–60s
+}
+
 type Log struct {
 	Level  string `yaml:"level"`
 	Format string `yaml:"format"`
@@ -251,7 +263,8 @@ func Default() Config {
 			Waypoints:            []Waypoint{},
 			WaypointLabelMinZoom: 9,
 		},
-		Log: Log{Level: "info", Format: "text"},
+		Lookup: Lookup{Provider: "adsbdb", Timeout: Duration(5 * time.Second)},
+		Log:    Log{Level: "info", Format: "text"},
 	}
 }
 
@@ -383,6 +396,17 @@ func (c Config) Validate() error {
 		if err := checkWritableDir(filepath.Dir(c.Coverage.File)); err != nil {
 			errs = append(errs, fmt.Errorf("coverage.file %q: %w", c.Coverage.File, err))
 		}
+	}
+
+	if c.Lookup.Enabled {
+		if !slices.Contains(lookup.Providers(), c.Lookup.Provider) {
+			errs = append(errs, fmt.Errorf("lookup.provider must be one of %s, got %q", strings.Join(lookup.Providers(), ", "), c.Lookup.Provider))
+		}
+		if u, err := url.Parse(c.Lookup.URL); c.Lookup.URL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+			errs = append(errs, fmt.Errorf("lookup.url must be empty or an http(s) URL, got %q", c.Lookup.URL))
+		}
+		check(c.Lookup.Timeout.D() >= time.Second && c.Lookup.Timeout.D() <= time.Minute,
+			"lookup.timeout must be in [1s, 60s], got %s", c.Lookup.Timeout.D())
 	}
 
 	switch c.Log.Level {

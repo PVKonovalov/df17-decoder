@@ -136,6 +136,15 @@ coverage:
   # Docker: /var/lib/df17-decoder/coverage.json (the df17-state volume).
   file: ""
 
+lookup:
+  # Lookup buttons in the aircraft panel fill the registration, type, operator and route from one online provider,
+  # only when clicked and only into empty fields. Needs history.enabled. Off by default: every lookup tells the
+  # provider an aircraft or callsign your receiver hears, which hints at its location.
+  enabled: false
+  provider: adsbdb   # adsbdb (https://www.adsbdb.com)
+  url: ""            # API base; empty uses the provider's own (https://api.adsbdb.com/v0)
+  timeout: 5s        # how long one provider request may take, 1s–60s
+
 log:
   level: info    # debug|info|warn|error
   format: text   # text|json

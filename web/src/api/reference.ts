@@ -36,7 +36,7 @@ async function result<T>(r: Response): Promise<T | null> {
   return (await r.json()) as T
 }
 
-/** getReference returns the entry at url, or null when there is none. */
+/** getReference returns the entry at url, or null when there is none (204; 404 from older servers). */
 export async function getReference<T>(url: string, signal?: AbortSignal): Promise<T | null> {
   return result<T>(await fetch(url, { signal: signal ?? null }))
 }

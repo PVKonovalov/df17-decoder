@@ -8,6 +8,7 @@ import {
   type AircraftInfo,
   type RouteInfo,
 } from '../api/reference'
+import { fillEmpty, lookupAircraft, lookupRoute } from '../api/lookup'
 import type { Aircraft } from '../api/types'
 import type { WatchEntry } from '../api/watchlist'
 import type { Action } from '../state/reducer'
@@ -241,6 +242,7 @@ export function useReference(icao: string, callsign: string | undefined, enabled
   return [current, saved] as const
 }
 
+
 const AIRCRAFT_FIELDS = [
   ['registration', 'Registration', 'PH-BXA'],
   ['typeCode', 'Type code', 'B738'],
@@ -248,9 +250,20 @@ const AIRCRAFT_FIELDS = [
   ['operator', 'Operator', 'KLM'],
 ] as const
 const ROUTE_FIELDS = [
-  ['origin', 'From', 'EHAM Amsterdam'],
-  ['destination', 'To', 'LEMD Madrid'],
+  ['origin', 'From', 'EHAM AMS'],
+  ['destination', 'To', 'LEMD MAD'],
 ] as const
+
+type Box = 'aircraft' | 'route'
+
+const FIELD_LABEL: Readonly<Record<string, string>> = {
+  'aircraft.registration': 'registration',
+  'aircraft.typeCode': 'type code',
+  'aircraft.typeName': 'type name',
+  'aircraft.operator': 'operator',
+  'route.origin': 'from',
+  'route.destination': 'to',
+}
 
 /**
  * ReferenceEditor edits the user's entries: the airframe by ICAO address and the route by callsign (only when the
@@ -262,12 +275,14 @@ export function ReferenceEditor({
   current,
   onSaved,
   onClose,
+  lookup,
 }: {
   icao: string
   callsign: string | undefined
   current: Reference
   onSaved: (a: AircraftInfo | null, r: RouteInfo | null) => void
   onClose: () => void
+  lookup?: string | undefined // the lookup provider: each box gets a button that fills its empty inputs
 }) {
   const [aircraft, setAircraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(AIRCRAFT_FIELDS.map(([k]) => [k, current.aircraft?.[k] ?? ''])),
@@ -277,6 +292,84 @@ export function ReferenceEditor({
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [filled, setFilled] = useState<ReadonlySet<string>>(new Set()) // box.key of inputs a lookup filled
+  const [looking, setLooking] = useState<Box | null>(null)
+  const [notes, setNotes] = useState<Partial<Record<Box, { text: string; error: boolean }>>>({})
+  const runLookup = (box: Box) => {
+    setLooking(box)
+    setNotes((n) => ({ ...n, [box]: undefined }))
+    const job =
+      box === 'aircraft'
+        ? lookupAircraft(icao).then((r) => {
+            const [a, keys] = fillEmpty(aircraft, r.aircraft)
+            setAircraft(a)
+            return { provider: r.provider, found: r.found, key: icao, keys: keys.map((k) => `aircraft.${k}`) }
+          })
+        : lookupRoute(callsign ?? '').then((r) => {
+            const [rt, keys] = fillEmpty(route, r.route)
+            const [a, op] = fillEmpty(aircraft, { operator: r.route.airline })
+            setRoute(rt)
+            setAircraft(a)
+            return {
+              provider: r.provider,
+              found: r.found,
+              key: callsign ?? '',
+              keys: [...keys.map((k) => `route.${k}`), ...op.map((k) => `aircraft.${k}`)],
+            }
+          })
+    job
+      .then(({ provider, found, key, keys }) => {
+        setFilled((f) => new Set([...f, ...keys]))
+        const names = keys.map((k) => FIELD_LABEL[k] ?? k)
+        const text = !found
+          ? `${provider} has nothing for ${key}`
+          : names.length === 0
+            ? `${provider}: nothing new for the empty fields`
+            : `${provider}: filled ${names.join(', ')}`
+        setNotes((n) => ({ ...n, [box]: { text, error: false } }))
+      })
+      .catch((err: unknown) => {
+        const text = err instanceof Error ? err.message : 'lookup failed'
+        setNotes((n) => ({ ...n, [box]: { text, error: true } }))
+      })
+      .finally(() => {
+        setLooking(null)
+      })
+  }
+  const legend = (box: Box, title: string) => (
+    <legend>
+      {title}
+      {lookup !== undefined && (
+        <button
+          type="button"
+          className="detail-lookup"
+          disabled={looking !== null && looking !== box}
+          aria-busy={looking === box}
+          aria-label={box === 'aircraft' ? 'Look up the aircraft' : 'Look up the route'}
+          title={
+            box === 'aircraft'
+              ? `Fill the empty registration, type and operator from ${lookup}`
+              : `Fill the empty origin and destination (and operator) from ${lookup}`
+          }
+          onClick={() => {
+            if (looking === null) {
+              runLookup(box)
+            }
+          }}
+        >
+          {box === 'aircraft' ? '✈︎?' : '⇄?'}
+        </button>
+      )}
+    </legend>
+  )
+  const note = (box: Box) => {
+    const n = notes[box]
+    return n === undefined ? null : (
+      <p className={n.error ? 'detail-lookup-msg detail-form-error' : 'detail-lookup-msg muted'} role="status">
+        {n.text}
+      </p>
+    )
+  }
   const submit = (e: SyntheticEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -295,6 +388,7 @@ export function ReferenceEditor({
       })
   }
   const input = (
+    box: Box,
     values: Record<string, string>,
     set: (v: Record<string, string>) => void,
     [key, label, placeholder]: readonly [string, string, string],
@@ -305,8 +399,14 @@ export function ReferenceEditor({
         value={values[key] ?? ''}
         placeholder={placeholder}
         maxLength={64}
+        className={filled.has(`${box}.${key}`) ? 'filled' : undefined}
         onChange={(e) => {
           set({ ...values, [key]: e.target.value })
+          setFilled((f) => {
+            const next = new Set(f)
+            next.delete(`${box}.${key}`)
+            return next
+          })
         }}
       />
     </label>
@@ -314,20 +414,22 @@ export function ReferenceEditor({
   return (
     <form className="detail-form" aria-label="Edit reference data" onSubmit={submit}>
       <fieldset disabled={busy}>
-        <legend>Aircraft {icao}</legend>
-        {AIRCRAFT_FIELDS.map((f) => input(aircraft, setAircraft, f))}
+        {legend('aircraft', `Aircraft ${icao}`)}
+        {note('aircraft')}
+        {AIRCRAFT_FIELDS.map((f) => input('aircraft', aircraft, setAircraft, f))}
       </fieldset>
       {callsign === undefined ? (
         <p className="detail-form-note">The route is stored by callsign, which this aircraft hasn't sent yet.</p>
       ) : (
         <fieldset disabled={busy}>
-          <legend>Route {callsign}</legend>
-          {ROUTE_FIELDS.map((f) => input(route, setRoute, f))}
+          {legend('route', `Route ${callsign}`)}
+          {note('route')}
+          {ROUTE_FIELDS.map((f) => input('route', route, setRoute, f))}
         </fieldset>
       )}
       {error !== null && <p className="detail-form-error">{error}</p>}
       <div className="detail-form-buttons">
-        <button type="submit" disabled={busy}>
+        <button type="submit" disabled={busy} aria-busy={busy}>
           Save
         </button>
         <button type="button" onClick={onClose}>
@@ -375,6 +477,7 @@ export function DetailPanel({
   editing = false,
   gone = false,
   watchlist = null,
+  lookup,
   children,
 }: {
   aircraft: Aircraft
@@ -384,6 +487,7 @@ export function DetailPanel({
   editing?: boolean
   gone?: boolean
   watchlist?: ReadonlyMap<string, WatchEntry> | null
+  lookup?: string | undefined // the lookup provider when lookups are enabled
   children?: ReactNode // the History section
 }) {
   const [current, saved] = useReference(aircraft.icao, aircraft.callsign, reference)
@@ -425,6 +529,7 @@ export function DetailPanel({
           callsign={aircraft.callsign}
           current={current}
           onSaved={saved}
+          lookup={lookup}
           onClose={() => {
             setEditing(false)
           }}

@@ -17,6 +17,7 @@ import (
 	"github.com/PVKonovalov/df17-decoder/internal/coverage"
 	"github.com/PVKonovalov/df17-decoder/internal/geo"
 	"github.com/PVKonovalov/df17-decoder/internal/history"
+	"github.com/PVKonovalov/df17-decoder/internal/lookup"
 	"github.com/PVKonovalov/df17-decoder/internal/playback"
 	"github.com/PVKonovalov/df17-decoder/internal/source"
 	"github.com/PVKonovalov/df17-decoder/internal/stats"
@@ -69,6 +70,7 @@ type Deps struct {
 	TapeData *tape.Tape         // the recording read back; nil when the tape is disabled
 	Playback *playback.Manager  // tape playback over /api/ws; nil when disabled
 	Storage  *storage.Reporter  // disk usage for /api/storage
+	Lookup   *lookup.Client     // aircraft/route lookups; nil when disabled (needs History)
 	// CoverageInterval is how often /api/ws pushes the outline; 10 s when zero.
 	CoverageInterval time.Duration
 	// GridInterval is how often /api/ws pushes the coverage grid; 60 s when zero.
@@ -124,6 +126,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/reference/routes/{callsign}", s.route)
 	mux.HandleFunc("PUT /api/reference/routes/{callsign}", s.putRoute)
 	mux.HandleFunc("DELETE /api/reference/routes/{callsign}", s.deleteRoute)
+	mux.HandleFunc("GET /api/lookup/aircraft/{icao}", s.lookupAircraft)
+	mux.HandleFunc("GET /api/lookup/routes/{callsign}", s.lookupRoute)
 	mux.HandleFunc("GET /api/watchlist", s.watchlist)
 	mux.HandleFunc("PUT /api/watchlist/{icao}", s.putWatch)
 	mux.HandleFunc("DELETE /api/watchlist/{icao}", s.deleteWatch)
@@ -337,6 +341,7 @@ type historyStats struct {
 	HistoryDropped       uint64     `json:"historyDropped"`
 	HistoryWriteErrors   uint64     `json:"historyWriteErrors"`
 	HistoryLastFlush     *time.Time `json:"historyLastFlush,omitempty"`
+	Lookup               string     `json:"lookup,omitempty"` // the lookup provider's name when lookups are enabled
 }
 
 func (s *server) stats(w http.ResponseWriter, _ *http.Request) {
@@ -383,6 +388,9 @@ func (s *server) statsSnapshot() statsResponse {
 			HistoryPointsWritten: h.PointsWritten,
 			HistoryDropped:       h.Dropped,
 			HistoryWriteErrors:   h.WriteErrors,
+		}
+		if s.Lookup != nil {
+			resp.historyStats.Lookup = s.Lookup.Name()
 		}
 		if !h.LastFlush.IsZero() {
 			resp.HistoryLastFlush = &h.LastFlush

@@ -92,8 +92,8 @@ export function App() {
       return true
     },
   }
-  const replayLatest = (icao: string) => {
-    void fetch(`/api/history/flights?icao=${encodeURIComponent(icao)}&limit=1`)
+  const replayLatest = (icao: string) =>
+    fetch(`/api/history/flights?icao=${encodeURIComponent(icao)}&limit=1`)
       .then((r) => (r.ok ? (r.json() as Promise<HistoryFlight[]>) : []))
       .then((list) => {
         const f = list[0]
@@ -102,7 +102,6 @@ export function App() {
         }
       })
       .catch(() => undefined)
-  }
   const historyOf = (icao: string, showLatest = false) =>
     historyEnabled && (
       <HistorySection
@@ -150,6 +149,7 @@ export function App() {
               moment={moment}
               reference={historyEnabled}
               editing={state.editing === selected.icao}
+              lookup={state.stats?.lookup}
               gone={live === undefined}
               watchlist={state.watchlist}
             >
@@ -164,6 +164,7 @@ export function App() {
               moment={moment}
               watchlist={state.watchlist}
               editing={state.editing === state.historyIcao}
+              lookup={state.stats?.lookup}
             >
               {historyOf(state.historyIcao, true)}
             </HistoryOnlyPanel>

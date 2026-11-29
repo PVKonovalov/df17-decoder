@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../api/aircraft.fixture.json'
 import type { Aircraft } from '../api/types'
@@ -130,6 +130,117 @@ describe('reference data', () => {
     // the editor waits for the stored entries, so a save can't blank them
     expect(screen.queryByRole('form', { name: 'Edit reference data' })).toBeNull()
     expect(screen.getByText('Loading…')).toBeTruthy()
+    vi.unstubAllGlobals()
+  })
+
+  it('looks up into the empty inputs of the editor boxes and saves only on Save', async () => {
+    const calls: [string, RequestInit | undefined][] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push([url, init])
+        if (url === '/api/lookup/aircraft/738ABC') {
+          const aircraft = { registration: 'F-GKBO', typeCode: 'DR40', typeName: 'Robin DR.400', operator: 'Private' }
+          return Promise.resolve(new Response(JSON.stringify({ provider: 'adsbdb', found: true, aircraft })))
+        }
+        if (url === '/api/lookup/routes/ELY001') {
+          const route = { origin: 'LSZH ZRH', destination: 'LEVC VLC', airline: 'Swiss' }
+          return Promise.resolve(new Response(JSON.stringify({ provider: 'adsbdb', found: true, route })))
+        }
+        if (init?.method === 'PUT') {
+          return Promise.resolve(new Response(JSON.stringify({ icao: '738ABC', ...JSON.parse(init.body as string), updated: '' })))
+        }
+        if (url.includes('/reference/aircraft/')) {
+          return Promise.resolve(new Response(JSON.stringify({ icao: '738ABC', operator: 'El Al', updated: '' })))
+        }
+        return Promise.resolve(new Response('{"error":"no reference entry"}', { status: 404 }))
+      }),
+    )
+    const dispatch = vi.fn<(a: Action) => void>()
+    render(<DetailPanel aircraft={fixture} dispatch={dispatch} reference editing lookup="adsbdb" />)
+    const aircraftBox = await screen.findByRole('group', { name: /Aircraft 738ABC/ })
+    fireEvent.click(within(aircraftBox).getByRole('button', { name: 'Look up the aircraft' }))
+    expect(await within(aircraftBox).findByText('adsbdb: filled registration, type code, type name')).toBeTruthy()
+    const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+    expect([value('Registration').value, value('Operator').value]).toEqual(['F-GKBO', 'El Al']) // typed value kept
+    expect(value('Registration').className).toBe('filled')
+    expect(value('Operator').className).toBe('')
+    fireEvent.change(value('Registration'), { target: { value: 'F-GKBP' } })
+    expect(value('Registration').className).toBe('')
+
+    const routeBox = screen.getByRole('group', { name: /Route ELY001/ })
+    fireEvent.click(within(routeBox).getByRole('button', { name: 'Look up the route' }))
+    expect(await within(routeBox).findByText('adsbdb: filled from, to')).toBeTruthy()
+    expect(value('From').value).toBe('LSZH ZRH')
+    expect(calls.some(([, i]) => i?.method === 'PUT')).toBe(false) // nothing saved yet
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(dispatch).toHaveBeenLastCalledWith({ type: 'editing', icao: null })
+    })
+    const put = calls.find(([u, i]) => i?.method === 'PUT' && u.includes('/reference/aircraft/'))
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ registration: 'F-GKBP', typeCode: 'DR40', operator: 'El Al' })
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the lookup icon and Save as busy while they wait for the server', async () => {
+    let answer: (r: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.startsWith('/api/lookup/') || init?.method === 'PUT') {
+          return new Promise<Response>((resolve) => {
+            answer = resolve
+          })
+        }
+        return Promise.resolve(new Response(JSON.stringify(url.includes('/aircraft/') ? { icao: '738ABC', updated: '' } : { callsign: 'ELY001', updated: '' })))
+      }),
+    )
+    render(<DetailPanel aircraft={fixture} dispatch={vi.fn()} reference editing lookup="adsbdb" />)
+    const plane = await screen.findByRole('button', { name: 'Look up the aircraft' })
+    const route = screen.getByRole<HTMLButtonElement>('button', { name: 'Look up the route' })
+    fireEvent.click(plane)
+    expect([plane.getAttribute('aria-busy'), route.disabled]).toEqual(['true', true])
+    answer(new Response(JSON.stringify({ provider: 'adsbdb', found: false, aircraft: {} })))
+    await screen.findByText('adsbdb has nothing for 738ABC')
+    expect([plane.getAttribute('aria-busy'), route.disabled]).toEqual(['false', false])
+
+    const save = screen.getByRole('button', { name: 'Save' })
+    fireEvent.click(save)
+    expect(save.getAttribute('aria-busy')).toBe('true')
+    vi.unstubAllGlobals()
+  })
+
+  it('says when the provider has nothing, as an answer (200, no console error) without an error style', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.startsWith('/api/lookup/')
+            ? new Response(JSON.stringify({ provider: 'adsbdb', found: false, aircraft: {} }))
+            : new Response(JSON.stringify(url.includes('/aircraft/') ? { icao: '738ABC', updated: '' } : { callsign: 'ELY001', updated: '' })),
+        ),
+      ),
+    )
+    render(<DetailPanel aircraft={fixture} dispatch={vi.fn()} reference editing lookup="adsbdb" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Look up the aircraft' }))
+    const msg = await screen.findByText('adsbdb has nothing for 738ABC')
+    expect(msg.className).not.toContain('error')
+    vi.unstubAllGlobals()
+  })
+
+  it('has no lookup buttons when lookups are off, and none in the header', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(new Response(JSON.stringify(url.includes('/aircraft/') ? { icao: '738ABC', updated: '' } : { callsign: 'ELY001', updated: '' }))),
+      ),
+    )
+    const { rerender } = render(<DetailPanel aircraft={fixture} dispatch={vi.fn()} reference editing />)
+    await screen.findByRole('form', { name: 'Edit reference data' })
+    expect(screen.queryByRole('button', { name: 'Look up the aircraft' })).toBeNull()
+    rerender(<DetailPanel aircraft={fixture} dispatch={vi.fn()} reference lookup="adsbdb" />)
+    expect(screen.queryByRole('button', { name: 'Look up the aircraft' })).toBeNull() // only inside the editor
     vi.unstubAllGlobals()
   })
 

@@ -21,6 +21,8 @@
   --watch: #d4a017;
   --found: #c026d3;
   --found-bg: rgba(192, 38, 211, 0.12);
+  --hover-tint: rgba(0, 0, 0, 0.06);
+  --press-tint: rgba(0, 0, 0, 0.14);
   --rec: #d1242f;
   --playback: #8250df;
   --playback-bg: rgba(130, 80, 223, 0.12);
@@ -66,6 +68,8 @@
     --watch: #f2cc60;
     --found: #e879f9;
     --found-bg: rgba(232, 121, 249, 0.16);
+    --hover-tint: rgba(255, 255, 255, 0.08);
+    --press-tint: rgba(255, 255, 255, 0.16);
     --rec: #ff6b6b;
     --playback: #a371f7;
     --playback-bg: rgba(163, 113, 247, 0.16);
@@ -505,6 +509,41 @@ body {
 
 .detail-edit {
   margin-left: 6px;
+}
+
+.detail-lookup {
+  margin-left: 6px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.detail-lookup:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+.detail-lookup:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+/* inputs a lookup just filled, until edited or saved */
+.detail-form input.filled {
+  background: var(--found-bg);
+  border-color: var(--found);
+}
+
+.detail-lookup-msg {
+  margin: 0 0 4px;
+  font-size: 12px;
 }
 
 .detail-edit[aria-pressed='true'] {
@@ -1928,4 +1967,59 @@ body {
 
 .watchlist-table a {
   color: var(--link);
+}
+
+/*
+ * Every button, whatever its own style: a tint over its background on hover and a darker one with a 1 px shift
+ * while pressed, so each click visibly lands; a focus ring for the keyboard; and a pulse while it waits for the
+ * server (aria-busy). Tints are a background-image, so they stack on each button's own background color.
+ */
+button {
+  transition:
+    transform 60ms ease-out,
+    background-color 120ms;
+}
+
+button:not(:disabled):hover {
+  background-image: linear-gradient(var(--hover-tint), var(--hover-tint));
+}
+
+button:not(:disabled):active,
+.header-link:active {
+  background-image: linear-gradient(var(--press-tint), var(--press-tint));
+  transform: translateY(1px);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--sel);
+  outline-offset: 1px;
+}
+
+button[aria-busy='true'] {
+  cursor: progress;
+  animation: busy-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes busy-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+
+  button:not(:disabled):active {
+    transform: none;
+  }
+
+  button[aria-busy='true'] {
+    animation: none;
+    opacity: 0.6;
+  }
 }

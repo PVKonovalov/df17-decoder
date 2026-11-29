@@ -20,7 +20,7 @@ func send(h http.Handler, method, path, body string) *httptest.ResponseRecorder 
 func TestReference_AircraftAndRoute(t *testing.T) {
 	h := historyHandler(t, true)
 
-	if rec := send(h, http.MethodGet, "/api/reference/aircraft/4840d6", ""); rec.Code != http.StatusNotFound {
+	if rec := send(h, http.MethodGet, "/api/reference/aircraft/4840d6", ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("GET before PUT: %d", rec.Code)
 	}
 	rec := send(h, http.MethodPut, "/api/reference/aircraft/4840d6",
@@ -38,7 +38,7 @@ func TestReference_AircraftAndRoute(t *testing.T) {
 	if rec := send(h, http.MethodPut, "/api/reference/aircraft/4840D6", `{}`); rec.Code != http.StatusNoContent {
 		t.Errorf("empty PUT: %d, want 204", rec.Code)
 	}
-	if rec := send(h, http.MethodGet, "/api/reference/aircraft/4840D6", ""); rec.Code != http.StatusNotFound {
+	if rec := send(h, http.MethodGet, "/api/reference/aircraft/4840D6", ""); rec.Code != http.StatusNoContent {
 		t.Errorf("GET after empty PUT: %d", rec.Code)
 	}
 
@@ -52,7 +52,7 @@ func TestReference_AircraftAndRoute(t *testing.T) {
 	if rec := send(h, http.MethodDelete, "/api/reference/routes/KLM1023", ""); rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE route: %d", rec.Code)
 	}
-	if rec := send(h, http.MethodGet, "/api/reference/routes/KLM1023", ""); rec.Code != http.StatusNotFound {
+	if rec := send(h, http.MethodGet, "/api/reference/routes/KLM1023", ""); rec.Code != http.StatusNoContent {
 		t.Errorf("GET deleted route: %d", rec.Code)
 	}
 }

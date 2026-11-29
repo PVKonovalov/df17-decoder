@@ -17,6 +17,7 @@ import (
 	"github.com/PVKonovalov/df17-decoder/internal/config"
 	"github.com/PVKonovalov/df17-decoder/internal/coverage"
 	"github.com/PVKonovalov/df17-decoder/internal/history"
+	"github.com/PVKonovalov/df17-decoder/internal/lookup"
 	"github.com/PVKonovalov/df17-decoder/internal/modes"
 	"github.com/PVKonovalov/df17-decoder/internal/playback"
 	"github.com/PVKonovalov/df17-decoder/internal/source"
@@ -60,6 +61,7 @@ type Service struct {
 	History    *history.Store // nil when history is disabled
 	Tape       *tape.Recorder // nil when the tape is disabled
 	TapeData   *tape.Tape     // the recording read back; nil when the tape is disabled
+	Lookup     *lookup.Client // nil when lookups are disabled or there is no history to store them in
 }
 
 func New(cfg config.Config, log *slog.Logger) (*Service, error) {
@@ -150,8 +152,23 @@ func New(cfg config.Config, log *slog.Logger) (*Service, error) {
 		log.Info("tape recording enabled", "dir", dir, "segment", cfg.Tape.Segment.D(), "retention", cfg.Tape.Retention.D())
 	}
 
+	var look *lookup.Client
+	if cfg.Lookup.Enabled {
+		if hist == nil {
+			log.Warn("lookup.enabled needs history.enabled: lookups stay off")
+		} else {
+			p, err := lookup.NewProvider(cfg.Lookup.Provider, cfg.Lookup.URL, &http.Client{Timeout: cfg.Lookup.Timeout.D()})
+			if err != nil {
+				return nil, err
+			}
+			look = lookup.New(cfg.Lookup.Provider, p, nil)
+			log.Info("lookups enabled", "provider", cfg.Lookup.Provider, "timeout", cfg.Lookup.Timeout.D())
+		}
+	}
+
 	st := stats.New(time.Now())
 	return &Service{
+		Lookup:   look,
 		cfg:      cfg,
 		log:      log,
 		src:      src,
@@ -285,6 +302,7 @@ func (s *Service) Run(ctx context.Context) error {
 			TapeData:       s.TapeData,
 			Playback:       s.playback(),
 			Storage:        s.storageReporter(),
+			Lookup:         s.Lookup,
 			Stats:          s.Stats,
 			Source:         s.SourceStats,
 			SourceURL:      s.cfg.Source.URL,

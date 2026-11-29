@@ -232,6 +232,8 @@ func TestRun_ServesAPIAfterReplayAndShutsDown(t *testing.T) {
 		t.Fatalf("Run returned before cancel: %v", err)
 	default:
 	}
+	// the client may hold a spare connection that never sent a request; Shutdown would wait 5 s for it
+	http.DefaultClient.CloseIdleConnections()
 	cancel()
 	select {
 	case err := <-done:
