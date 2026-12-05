@@ -1,3 +1,4 @@
+import { ArrowLeftRight, ExternalLink, Plane, Search, X } from 'lucide-react'
 import { useEffect, useState, type Dispatch, type ReactNode, type SyntheticEvent } from 'react'
 import { categoryText } from '../map/icons'
 import {
@@ -357,7 +358,8 @@ export function ReferenceEditor({
             }
           }}
         >
-          {box === 'aircraft' ? '✈︎?' : '⇄?'}
+          {box === 'aircraft' ? <Plane /> : <ArrowLeftRight />}
+          <Search className="icon-mark" />
         </button>
       )}
     </legend>
@@ -512,7 +514,7 @@ export function DetailPanel({
             dispatch({ type: 'clearSelection' })
           }}
         >
-          ×
+          <X />
         </button>
       </header>
       {gone && (
@@ -545,7 +547,7 @@ export function DetailPanel({
       </dl>
       {children}
       <a className="detail-link" href={trackerUrl(aircraft.icao)} target="_blank" rel="noreferrer noopener">
-        View on ADS-B Exchange ↗
+        View on ADS-B Exchange <ExternalLink />
       </a>
     </aside>
   )

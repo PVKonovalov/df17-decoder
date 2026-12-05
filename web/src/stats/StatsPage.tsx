@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { AltitudeBand, CountryCount, DailyTotals, HourRow, Notable, OperatorCount, RangeDay, StorageReport } from '../api/stats'
 import type { WatchStats } from '../api/watchlist'
@@ -134,7 +135,7 @@ export default function StatsPage() {
         </div>
         <RangePicker range={range} onChange={choose} />
         <a className="header-link" href="/" onClick={linkClick('/', '')}>
-          ← Map
+          <ArrowLeft /> Map
         </a>
       </header>
       <main className="stats-main">

@@ -87,3 +87,7 @@
 - 2026-11-29: Lookup icons moved into the Edit form's Aircraft/Route boxes, filling only empty inputs until Save (GET /api/lookup/*); reference GET returns 204 when empty.
 - 2026-11-29: Route lookup fills From/To with airport codes only, ICAO then IATA when known (EDDB BER → LLBG TLV).
 - 2026-11-29: lookup.timeout (default 5s, 1s–60s); every button shows hover, press and keyboard focus, and pulses while waiting (lookups, Save, search ▶).
+- 2026-12-05: UI icons are now lucide-react (alert bell, deck, close, play, eye, star, lookup, links); buttons no longer have the browser 3D bevel.
+- 2026-12-05: Live trails and stored history tracks are drawn fully opaque for contrast on the map (stale trails stay faded).
+- 2026-12-05: Alert sound is re-enabled on any gesture or tab return (Safari); the bell shows when sound is blocked and rings on unmute.
+- 2026-12-05: Bell and emergency alarm now play as generated WAV in audio elements instead of Web Audio, which was silent in Safari.

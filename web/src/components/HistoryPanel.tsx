@@ -1,3 +1,4 @@
+import { ExternalLink, X } from 'lucide-react'
 import { useEffect, useState, type Dispatch, type ReactNode } from 'react'
 import type { AircraftHistory } from '../api/history'
 import type { WatchEntry } from '../api/watchlist'
@@ -120,7 +121,7 @@ export function HistoryOnlyPanel({
             dispatch({ type: 'clearSelection' })
           }}
         >
-          ×
+          <X />
         </button>
       </header>
       <p className="detail-gone history-badge">
@@ -153,7 +154,7 @@ export function HistoryOnlyPanel({
       </dl>
       {children}
       <a className="detail-link" href={trackerUrl(icao)} target="_blank" rel="noreferrer noopener">
-        View on ADS-B Exchange ↗
+        View on ADS-B Exchange <ExternalLink />
       </a>
     </aside>
   )

@@ -180,7 +180,7 @@ function drawTrail(
     L.polyline(seg.points, {
       color: seg.color,
       weight: selected ? 4 : 2,
-      opacity: stale ? 0.35 : selected ? 1 : 0.75,
+      opacity: stale ? 0.35 : 1,
       interactive: false,
       renderer,
     }).addTo(group)

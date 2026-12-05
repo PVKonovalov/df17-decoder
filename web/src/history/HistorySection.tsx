@@ -1,3 +1,4 @@
+import { Eye, EyeOff, Play } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type Dispatch } from 'react'
 import { MAX_TRACK_IDS, type AircraftHistory } from '../api/history'
 import type { HistoryFlight } from '../api/types'
@@ -228,7 +229,7 @@ export function HistorySection({
                       set(on ? shown.filter((id) => id !== f.id) : [...shown, f.id])
                     }}
                   >
-                    {on ? '◉' : '○'}
+                    {on ? <Eye /> : <EyeOff />}
                   </button>
                   <span className="history-flight">
                     <span>
@@ -258,7 +259,7 @@ export function HistorySection({
                         playback.play(f)
                       }}
                     >
-                      ▶ Play
+                      <Play /> Play
                     </button>
                   )}
                   <button

@@ -1852,8 +1852,13 @@ body {
 }
 
 .detail.watched .detail-head h2::before {
-  content: '★ ';
-  color: var(--watch);
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 4px;
+  background: var(--watch);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .watch-toggle {
@@ -1946,7 +1951,50 @@ body {
 }
 
 .header-bell {
-  font-size: 15px;
+  display: inline-flex;
+  padding: 4px;
+  font-size: 18px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.header-bell[aria-pressed='false'] {
+  color: var(--muted);
+}
+
+.header-bell.blocked {
+  color: var(--warn);
+}
+
+/* Lucide icons follow the size and color of the text around them. */
+svg.lucide {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  vertical-align: -0.125em;
+}
+
+svg.lucide.icon-filled,
+.watch-star svg,
+svg.lucide.watch-star {
+  fill: currentColor;
+}
+
+svg.lucide.icon-mark {
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: 1px;
+}
+
+/* No browser bevel on any button; class rules override this zero-specificity default. */
+:where(button) {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .watchlist-card .stats-card {

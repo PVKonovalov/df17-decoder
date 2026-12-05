@@ -1,3 +1,4 @@
+import { Circle, FastForward, Pause, Play, Rewind, SkipBack, SkipForward, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent } from 'react'
 import { parseDuration, type SendControl } from '../api/live'
 import type { Playback, Timeline as TimelineData } from '../api/types'
@@ -66,13 +67,13 @@ export function Deck({ state, send, dispatch }: { state: State; send: SendContro
   return (
     <div className={`deck${inPlayback ? ' deck-playback' : ''}`} role="toolbar" aria-label="Tape deck">
       <span className={`rec rec-${rec.state}`} title={rec.title} role="status">
-        ● REC
+        <Circle className="icon-filled" /> REC
       </span>
       {pb !== null && <Transport pb={pb} send={send} />}
       {pb !== null && <Counter pb={pb} nowMs={serverNowMs(stats, nowMs)} send={send} />}
       {inPlayback && (
         <span className="deck-badge" aria-live="polite">
-          PLAYBACK {pb.speed}×{pb.playing ? '' : ' ‖'}
+          PLAYBACK {pb.speed}×{!pb.playing && <Pause className="icon-filled" />}
         </span>
       )}
       {inPlayback && <Timeline pb={pb} send={send} history={history} />}
@@ -86,7 +87,7 @@ export function Deck({ state, send, dispatch }: { state: State; send: SendContro
               dispatch({ type: 'clearPlaybackError' })
             }}
           >
-            ×
+            <X />
           </button>
         </span>
       )}
@@ -109,7 +110,7 @@ function Transport({ pb, send }: { pb: Playback; send: SendControl }) {
           }
         }}
       >
-        ⏮
+        <SkipBack />
       </button>
       <button
         type="button"
@@ -119,7 +120,7 @@ function Transport({ pb, send }: { pb: Playback; send: SendControl }) {
           send({ action: 'step', seconds: e.shiftKey ? -60 : -10 })
         }}
       >
-        ⏪
+        <Rewind />
       </button>
       {inPlayback && (
         <>
@@ -132,7 +133,7 @@ function Transport({ pb, send }: { pb: Playback; send: SendControl }) {
               send({ action: pb.playing ? 'pause' : 'play' })
             }}
           >
-            {pb.playing ? '⏸' : '▶'}
+            {pb.playing ? <Pause /> : <Play />}
           </button>
           <button
             type="button"
@@ -142,7 +143,7 @@ function Transport({ pb, send }: { pb: Playback; send: SendControl }) {
               send({ action: 'speed', speed: nextSpeed(pb.speed) })
             }}
           >
-            ⏩ <span className="deck-speed">{pb.speed}×</span>
+            <FastForward /> <span className="deck-speed">{pb.speed}×</span>
           </button>
           <button
             type="button"
@@ -152,7 +153,7 @@ function Transport({ pb, send }: { pb: Playback; send: SendControl }) {
               send({ action: 'live' })
             }}
           >
-            ⏭ LIVE
+            <SkipForward /> LIVE
           </button>
         </>
       )}

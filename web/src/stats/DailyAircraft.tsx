@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useMemo } from 'react'
 import type { DailyRow, DailyTotals, NewAircraft } from '../api/stats'
 import { linkClick } from '../route'
@@ -68,7 +69,7 @@ export function NewList({ day, onClose }: { day: string; onClose: () => void }) 
       <div className="daily-new-head">
         <h3>New on {dayLabel(day)}</h3>
         <button type="button" className="detail-close" aria-label="Close the list" onClick={onClose}>
-          ×
+          <X />
         </button>
       </div>
       {list.status === 'loading' && <p className="stats-hint">Loading…</p>}

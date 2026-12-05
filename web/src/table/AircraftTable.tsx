@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react'
 import { matchesLive } from '../components/SearchBox'
 import {
   createColumnHelper,
@@ -43,8 +44,8 @@ function IcaoCell({ a }: { a: Aircraft }) {
   return (
     <>
       {watched && (
-        <span className="watch-star" title={watched.note ?? 'Watched'} aria-label="watched">
-          ★
+        <span className="watch-star" title={watched.note ?? 'Watched'} role="img" aria-label="watched">
+          <Star />
         </span>
       )}
       <span className="mono">{a.icao}</span>

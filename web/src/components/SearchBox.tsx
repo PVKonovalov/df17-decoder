@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type Dispatch } from 'react'
 import type { AircraftMatch } from '../api/history'
 import type { Aircraft } from '../api/types'
@@ -309,7 +310,7 @@ function PlayButton({ onTape, onPlay }: { onTape: boolean; onPlay: () => Promise
         })
       }}
     >
-      ▶
+      <Play />
     </button>
   )
 }

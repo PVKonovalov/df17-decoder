@@ -1,3 +1,4 @@
+import { Play, Star } from 'lucide-react'
 import { useMemo } from 'react'
 import type { WatchStats } from '../api/watchlist'
 import { linkClick } from '../route'
@@ -47,7 +48,7 @@ export function WatchlistSection({
   return (
     <section className="stats-card watchlist-card" aria-label="Watchlist">
       <h2>
-        <span className="watch-star">★</span> Watchlist
+        <Star className="watch-star" /> Watchlist
       </h2>
       {message !== null || data === null ? (
         <p className="stats-note">{message}</p>
@@ -119,7 +120,7 @@ export function WatchlistSection({
                       onClick={linkClick('/', search)}
                       title={f.onTape ? 'Replay this flight' : 'Open the history (not on the tape)'}
                     >
-                      <span className="notable-kind">{f.onTape ? '▶' : ''}</span>
+                      <span className="notable-kind">{f.onTape && <Play />}</span>
                       <time dateTime={f.firstSeen}>{timeFmt.format(new Date(f.firstSeen))}</time>
                       <span className="notable-icao">{f.icao}</span>
                       <span>{f.callsign ?? ''}</span>

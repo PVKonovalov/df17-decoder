@@ -56,7 +56,7 @@ describe('Deck', () => {
     expect(screen.queryByRole('group', { name: 'Transport' })).toBeNull()
   })
 
-  it('in live mode shows REC, rewind and LIVE, and enters playback with ⏪', () => {
+  it('in live mode shows REC, rewind and LIVE, and enters playback with rewind', () => {
     const { sent } = setup({ playback: live })
     expect(screen.getByRole('status').className).toContain('rec-rec')
     expect(screen.getByRole('button', { name: /LIVE/ }).textContent).toMatch(/^LIVE \d\d:\d\d:\d\d\d\d:\d\d:\d\d UTC$/)
@@ -75,7 +75,7 @@ describe('Deck', () => {
     expect(screen.getByText(/PLAYBACK 4×/)).toBeTruthy()
     expect(screen.getByRole('slider', { name: 'Playback position' })).toBeTruthy()
     const pause = screen.getByRole('button', { name: 'Pause' })
-    expect(pause.textContent).toBe('⏸')
+    expect(pause.querySelector('.lucide-pause')).not.toBeNull()
     expect(screen.getByTitle('Click to go to a date and time').textContent).toMatch(/\d\d:\d\d:\d\d.*UTC$/)
     fireEvent.click(pause)
     fireEvent.click(screen.getByRole('button', { name: /Speed 4×/ }))

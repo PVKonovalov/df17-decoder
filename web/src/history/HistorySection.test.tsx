@@ -78,7 +78,7 @@ describe('HistorySection', () => {
   it('plays flights still on the tape', async () => {
     const play = vi.fn(() => true)
     render(<HistorySection icao="AB12CD" shown={[]} dispatch={vi.fn()} playback={{ available: true, play }} />)
-    const buttons = await screen.findAllByText<HTMLButtonElement>('▶ Play')
+    const buttons = await screen.findAllByText<HTMLButtonElement>('Play')
     expect([buttons[0]?.disabled, buttons[1]?.disabled]).toEqual([false, true])
     expect(buttons[1]?.title).toBe('This flight is no longer on the tape')
     fireEvent.click(buttons[0] as HTMLElement)

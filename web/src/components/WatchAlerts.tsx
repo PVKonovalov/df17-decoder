@@ -1,4 +1,5 @@
-import { useEffect, useRef, type Dispatch } from 'react'
+import { Bell, BellOff, Star, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useRef, useSyncExternalStore, type Dispatch } from 'react'
 import { useStored } from '../map/prefs'
 import type { Action, WatchAlert } from '../state/reducer'
 
@@ -14,67 +15,186 @@ const PARTIALS: readonly [number, number, number][] = [
 ]
 const STRIKE_HZ = 880
 const ALARM_HZ = 1320
+const SAMPLE_RATE = 22_050
 
-let audio: AudioContext | null = null
+/** A decaying sine: start and length in seconds, frequency in Hz, peak gain (0-1) and decay time constant (s). */
+interface Tone {
+  at: number
+  length: number
+  hz: number
+  gain: number
+  attack: number
+  decay: number
+}
+
+const BELL: readonly Tone[] = PARTIALS.map(([ratio, gain, decay]) => ({
+  at: 0,
+  length: Math.min(decay * 6, 4),
+  hz: STRIKE_HZ * ratio,
+  gain,
+  attack: 0.005,
+  decay,
+}))
+
+/** Three quick, higher strikes. */
+const ALARM: readonly Tone[] = [0, 1, 2].flatMap((i) =>
+  PARTIALS.slice(0, 2).map(([ratio, gain, decay]) => ({
+    at: i * 0.18,
+    length: decay,
+    hz: ALARM_HZ * ratio,
+    gain,
+    attack: 0.004,
+    decay: decay / 6,
+  })),
+)
+
+/** wavUrl mixes tones into a 16-bit mono WAV and returns it as a data URL. */
+function wavUrl(tones: readonly Tone[]): string {
+  const samples = new Float32Array(Math.ceil(Math.max(...tones.map((t) => t.at + t.length)) * SAMPLE_RATE))
+  for (const t of tones) {
+    const first = Math.round(t.at * SAMPLE_RATE)
+    for (let i = 0; i < t.length * SAMPLE_RATE && first + i < samples.length; i++) {
+      const x = i / SAMPLE_RATE
+      const env = x < t.attack ? x / t.attack : Math.exp(-(x - t.attack) / t.decay)
+      samples[first + i] = (samples[first + i] ?? 0) + t.gain * env * Math.sin(2 * Math.PI * t.hz * x)
+    }
+  }
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2))
+  const text = (at: number, s: string) => {
+    for (let i = 0; i < s.length; i++) {
+      view.setUint8(at + i, s.charCodeAt(i))
+    }
+  }
+  text(0, 'RIFF')
+  view.setUint32(4, 36 + samples.length * 2, true)
+  text(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true) // PCM
+  view.setUint16(22, 1, true) // mono
+  view.setUint32(24, SAMPLE_RATE, true)
+  view.setUint32(28, SAMPLE_RATE * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  text(36, 'data')
+  view.setUint32(40, samples.length * 2, true)
+  samples.forEach((v, i) => {
+    view.setInt16(44 + i * 2, Math.round(Math.min(Math.max(v, -1), 1) * 32_767), true)
+  })
+  let binary = ''
+  for (const byte of new Uint8Array(view.buffer)) {
+    binary += String.fromCharCode(byte)
+  }
+  return `data:audio/wav;base64,${btoa(binary)}`
+}
+
+interface Players {
+  bell: HTMLAudioElement
+  alarm: HTMLAudioElement
+}
+
+let players: Players | null = null
+let unlocked = false
+const audioListeners = new Set<() => void>()
+
+function setUnlocked(value: boolean) {
+  if (unlocked !== value) {
+    unlocked = value
+    audioListeners.forEach((notify) => {
+      notify()
+    })
+  }
+}
+
+const errorName = (e: unknown) => (e instanceof Error || e instanceof DOMException ? e.name : '')
+
+/** start plays el. Old browsers and jsdom return no promise from play(), which counts as started. */
+const start = (el: HTMLAudioElement): Promise<unknown> => Promise.resolve(el.play() as Promise<void> | undefined)
 
 /**
- * audioContext returns the page's AudioContext, null where Web Audio is missing. Browsers start it suspended until
- * the page gets a click or key press, so it resumes on the first one.
+ * unlock starts both players and stops them at once, before anything is heard: browsers then let them play later
+ * without a user gesture. Does nothing once unlocked.
  */
-function audioContext(): AudioContext | null {
-  if (audio !== null || typeof window === 'undefined' || typeof window.AudioContext !== 'function') {
-    return audio
+function unlock({ bell, alarm }: Players) {
+  if (unlocked) {
+    return
   }
-  const ctx = new window.AudioContext()
-  audio = ctx
-  const resume = () => {
-    void ctx.resume().catch(() => undefined)
+  for (const el of [bell, alarm]) {
+    start(el).then(
+      () => {
+        setUnlocked(true)
+      },
+      (e: unknown) => {
+        // the pause below aborts an allowed play
+        if (errorName(e) === 'AbortError') {
+          setUnlocked(true)
+        }
+      },
+    )
+    el.pause()
   }
-  window.addEventListener('pointerdown', resume, { once: true })
-  window.addEventListener('keydown', resume, { once: true })
-  return ctx
+}
+
+/**
+ * audioPlayers returns the page's two audio elements, null where audio is missing. They play WAV data rather than
+ * Web Audio, which stays silent in some Safari setups. Every user gesture unlocks them until one succeeds.
+ */
+function audioPlayers(): Players | null {
+  if (players !== null || typeof window === 'undefined' || typeof window.Audio !== 'function') {
+    return players
+  }
+  const created = { bell: new window.Audio(wavUrl(BELL)), alarm: new window.Audio(wavUrl(ALARM)) }
+  players = created
+  for (const type of ['pointerdown', 'keydown', 'touchend', 'click']) {
+    window.addEventListener(
+      type,
+      () => {
+        unlock(created)
+      },
+      true,
+    )
+  }
+  return players
+}
+
+/** useAudioBlocked reports whether the browser may still be keeping alert sounds silent. */
+function useAudioBlocked(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      audioListeners.add(notify)
+      return () => {
+        audioListeners.delete(notify)
+      }
+    },
+    () => audioPlayers() !== null && !unlocked,
+  )
+}
+
+/** play restarts el from the beginning; a refusal by the browser marks the sound as blocked again. */
+function play(el: HTMLAudioElement | undefined) {
+  if (el === undefined) {
+    return
+  }
+  el.currentTime = 0
+  start(el).then(
+    () => {
+      setUnlocked(true)
+    },
+    (e: unknown) => {
+      if (errorName(e) === 'NotAllowedError') {
+        setUnlocked(false)
+      }
+    },
+  )
 }
 
 /** ringBell plays a short synthesized bell; silent until the page had a user gesture. */
 export function ringBell(): void {
-  const ctx = audioContext()
-  if (ctx === null || ctx.state !== 'running') {
-    return
-  }
-  const t = ctx.currentTime
-  for (const [ratio, gain, decay] of PARTIALS) {
-    const osc = ctx.createOscillator()
-    const env = ctx.createGain()
-    osc.frequency.value = STRIKE_HZ * ratio
-    env.gain.setValueAtTime(0, t)
-    env.gain.linearRampToValueAtTime(gain, t + 0.005)
-    env.gain.setTargetAtTime(0, t + 0.005, decay)
-    osc.connect(env).connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + decay * 6)
-  }
+  play(audioPlayers()?.bell)
 }
 
 /** ringAlarm plays three quick, higher strikes: an emergency, distinct from the watch bell. */
 export function ringAlarm(): void {
-  const ctx = audioContext()
-  if (ctx === null || ctx.state !== 'running') {
-    return
-  }
-  for (let i = 0; i < 3; i++) {
-    const t = ctx.currentTime + i * 0.18
-    for (const [ratio, gain, decay] of PARTIALS.slice(0, 2)) {
-      const osc = ctx.createOscillator()
-      const env = ctx.createGain()
-      osc.frequency.value = ALARM_HZ * ratio
-      env.gain.setValueAtTime(0, t)
-      env.gain.linearRampToValueAtTime(gain, t + 0.004)
-      env.gain.setTargetAtTime(0, t + 0.004, decay / 6)
-      osc.connect(env).connect(ctx.destination)
-      osc.start(t)
-      osc.stop(t + decay)
-    }
-  }
+  play(audioPlayers()?.alarm)
 }
 
 /** useBell returns whether alerts (watched aircraft, emergencies) ring, remembered per browser (on by default). */
@@ -83,25 +203,45 @@ export function useBell(): [boolean, (on: boolean) => void] {
   return [on, set]
 }
 
-/** BellButton switches the alert sounds (watch bell and emergency alarm) on and off. */
+/**
+ * BellButton switches the alert sounds (watch bell and emergency alarm) on and off, ringing once when they come on.
+ * While the browser blocks sound it says so, and a click enables sound instead of muting.
+ */
 export function BellButton({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const blocked = useAudioBlocked() && on
+  // The press itself resumes audio, so remember whether it was blocked when the press began.
+  const pressedBlocked = useRef<boolean | null>(null)
+  const press = () => {
+    pressedBlocked.current = blocked
+  }
+  const label = blocked ? 'Enable the alert sound' : on ? 'Mute the alert bell' : 'Unmute the alert bell'
   return (
     <button
       type="button"
-      className="header-bell"
+      className={blocked ? 'header-bell blocked' : 'header-bell'}
       aria-pressed={on}
-      aria-label={on ? 'Mute the alert bell' : 'Unmute the alert bell'}
+      aria-label={label}
       title={
-        on
-          ? 'Watched aircraft and new emergencies ring a bell when they appear (click to mute)'
-          : 'The alert bell is muted'
+        blocked
+          ? 'The browser is blocking sound (click to enable)'
+          : on
+            ? 'Watched aircraft and new emergencies ring a bell when they appear (click to mute)'
+            : 'The alert bell is muted'
       }
+      onPointerDown={press}
+      onKeyDown={press}
       onClick={() => {
-        audioContext()
-        onChange(!on)
+        const enable = pressedBlocked.current ?? blocked
+        pressedBlocked.current = null
+        if (!enable) {
+          onChange(!on)
+        }
+        if (enable || !on) {
+          ringBell()
+        }
       }}
     >
-      {on ? '🔔' : '🔕'}
+      {on ? <Bell /> : <BellOff />}
     </button>
   )
 }
@@ -124,7 +264,7 @@ export function WatchAlerts({
 }) {
   const rung = useRef(alertSeq)
   useEffect(() => {
-    audioContext()
+    audioPlayers()
   }, [])
   useEffect(() => {
     if (alertSeq > rung.current && bell) {
@@ -154,7 +294,7 @@ export function WatchAlerts({
     <div className="watch-alerts" role="status" aria-live="polite">
       {alerts.map((a) => (
         <div key={a.id} className={a.emergency === undefined ? 'watch-alert' : 'watch-alert emergency-alert'}>
-          {a.emergency === undefined ? <span className="watch-star">★</span> : <span className="emergency-mark">⚠</span>}
+          {a.emergency === undefined ? <Star className="watch-star" /> : <TriangleAlert className="emergency-mark" />}
           <button
             type="button"
             className="watch-alert-main"
@@ -184,7 +324,7 @@ export function WatchAlerts({
               dispatch({ type: 'dismissAlert', id: a.id })
             }}
           >
-            ×
+            <X />
           </button>
         </div>
       ))}

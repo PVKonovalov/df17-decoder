@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react'
 import { useState, type SyntheticEvent } from 'react'
 import { setWatched, type WatchEntry } from '../api/watchlist'
 
@@ -41,7 +42,7 @@ export function WatchToggle({ icao, entry }: { icao: string; entry: WatchEntry |
             save(e.target.checked)
           }}
         />
-        <span className="watch-star">★</span> Watch
+        <Star className="watch-star" /> Watch
       </label>
       {watched && wanted === null && (
         <form onSubmit={submitNote}>

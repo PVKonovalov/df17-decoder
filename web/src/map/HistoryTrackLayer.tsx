@@ -139,7 +139,7 @@ function draw(group: L.LayerGroup, tr: HistoryTrack, renderer: L.Canvas) {
     L.polyline(seg.points, {
       color: seg.color,
       weight: 1.5,
-      opacity: 0.9,
+      opacity: 1,
       dashArray: '6 4',
       interactive: false,
       renderer,
