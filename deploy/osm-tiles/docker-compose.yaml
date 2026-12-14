@@ -1,0 +1,38 @@
+# Local OpenStreetMap tile server: TileServer GL renders PNG tiles from Protomaps vector archives,
+# nginx in front caches them and serves layers.json and the preview page.
+# Settings: .env (see .env.example). Map areas: regions.conf, then ./fetch.sh.
+name: osm-tiles
+
+services:
+  tileserver:
+    image: maptiler/tileserver-gl:v5.7.0
+    command: ["--config", "/tiles/data/current/config.json"]
+    restart: unless-stopped
+    volumes:
+      - ./data:/tiles/data:ro
+      - ./assets:/tiles/assets:ro
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on: [tileserver]
+    ports:
+      - "${TILES_BIND:-127.0.0.1}:${TILES_PORT:-8091}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./preview.html:/web/index.html:ro
+      - ./data:/tiles-data:ro
+      - cache:/var/cache/nginx
+
+  # One-shot tool for fetch.sh (not started by "docker compose up").
+  pmtiles:
+    build:
+      context: .
+      dockerfile: pmtiles.Dockerfile
+    image: osm-tiles-pmtiles
+    profiles: ["tools"]
+    volumes:
+      - ./data:/data
+
+volumes:
+  cache:

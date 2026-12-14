@@ -1,0 +1,67 @@
+# Self-hosted raster map tiles. Settings come from the environment or a .env file next to this one.
+#   TILES_BIND          address to publish on (default 127.0.0.1; set the LAN address to serve others)
+#   TILES_PORT          tileserver-gl, uncached (default 8091)
+#   TILES_CACHE_PORT    nginx tile cache, the one clients should use (default 8082)
+#   TILES_CACHE_SIZE    cache size limit (default 2g)
+#   TILES_CACHE_EXPIRY  cache lifetime of a tile (default 30d)
+name: df17-tiles
+
+services:
+  tileserver:
+    image: maptiler/tileserver-gl:v5.7.0
+    command: ["--config", "/tiles/data/current/config.json"]
+    restart: unless-stopped
+    ports:
+      - "${TILES_BIND:-127.0.0.1}:${TILES_PORT:-8091}:8080"
+    volumes:
+      - ./style:/tiles/style:ro
+      - ./data:/tiles/data:ro
+    healthcheck:
+      test: ["CMD", "node", "/usr/src/app/src/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  cache:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    depends_on:
+      tileserver:
+        condition: service_healthy
+    ports:
+      - "${TILES_BIND:-127.0.0.1}:${TILES_CACHE_PORT:-8082}:80"
+    environment:
+      TILES_CACHE_SIZE: ${TILES_CACHE_SIZE:-2g}
+      TILES_CACHE_EXPIRY: ${TILES_CACHE_EXPIRY:-30d}
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./data:/tiles-data:ro
+      - cache:/var/cache/nginx
+
+  # One-shot tools for fetch.sh and test.sh.
+  fetch:
+    build: ./fetch
+    image: df17-tiles-fetch
+    profiles: ["fetch"]
+    user: "${TILES_UID:-1000}:${TILES_GID:-1000}"
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./style:/style:ro
+      - ./data:/data
+
+  style:
+    image: node:26-alpine
+    profiles: ["style"]
+    user: "${TILES_UID:-1000}:${TILES_GID:-1000}"
+    environment:
+      HOME: /tmp
+      ASSETS_COMMIT: 028c18f713baecad011301ff7a69acc39bcc2ae7
+    volumes:
+      - ./style:/style
+    command: ["sh", "/style/build.sh"]
+
+volumes:
+  cache:

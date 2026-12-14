@@ -133,6 +133,8 @@ export interface Receiver {
 /** api.MapConfig: the tile layer and waypoints, from the map section of the service config */
 export interface MapConfig {
   tileUrl: string
+  /** layers.json of deploy/tiles; absent: tileUrl only */
+  tileLayersUrl?: string
   attribution: string
   maxZoom: number
   darkFilter: boolean
@@ -158,6 +160,7 @@ export interface Waypoint {
 /** Every MapConfig key, compared with map.fixture.json by the contract test. */
 export const mapConfigKeys = {
   tileUrl: true,
+  tileLayersUrl: true,
   attribution: true,
   maxZoom: true,
   darkFilter: true,

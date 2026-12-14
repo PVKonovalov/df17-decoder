@@ -17,3 +17,8 @@
 /tape/
 *.tape.gz*
 /config/waypoints*.yaml
+/deploy/tiles/regions.yaml
+/deploy/tiles/data/
+**/*.pmtiles
+/deploy/tiles/style/fonts/
+/deploy/tiles/style/sprites/

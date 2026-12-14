@@ -193,6 +193,7 @@ type API struct {
 // Map configures the web UI's tile layer (any XYZ tile server) and the waypoints drawn on it.
 type Map struct {
 	TileURL              string     `yaml:"tileUrl"`
+	TileLayersURL        string     `yaml:"tileLayersUrl"` // layers.json of deploy/tiles; "" uses tileUrl only
 	Attribution          string     `yaml:"attribution"`
 	MaxZoom              int        `yaml:"maxZoom"`
 	DarkFilter           bool       `yaml:"darkFilter"`
@@ -388,6 +389,9 @@ func (c Config) Validate() error {
 	}
 	for _, p := range []string{"{z}", "{x}", "{y}"} {
 		check(strings.Contains(c.Map.TileURL, p), "map.tileUrl must contain %s, got %q", p, c.Map.TileURL)
+	}
+	if u, err := url.Parse(c.Map.TileLayersURL); c.Map.TileLayersURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		errs = append(errs, fmt.Errorf("map.tileLayersUrl must be empty or an http(s) URL, got %q", c.Map.TileLayersURL))
 	}
 	check(c.Map.MaxZoom >= 1 && c.Map.MaxZoom <= 22, "map.maxZoom must be in [1, 22], got %d", c.Map.MaxZoom)
 	check(c.Map.WaypointLabelMinZoom >= 1 && c.Map.WaypointLabelMinZoom <= 22, "map.waypointLabelMinZoom must be in [1, 22], got %d", c.Map.WaypointLabelMinZoom)

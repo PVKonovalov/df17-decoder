@@ -1,7 +1,7 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, type Dispatch } from 'react'
-import { Circle, CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, MapContainer, Marker, useMap, useMapEvents } from 'react-leaflet'
 import type { Action, State } from '../state/reducer'
 import { AircraftLayer } from './AircraftLayer'
 import { ICON_ORDER, ICONS, iconFor, iconSvg, type IconKind } from './icons'
@@ -10,6 +10,7 @@ import { CoverageLayer } from './CoverageLayer'
 import { HEAT_BANDS, type HeatBand, hasSignal as gridHasSignal } from './heatmap'
 import { HeatmapLayer } from './HeatmapLayer'
 import { HistoryTrackLayer } from './HistoryTrackLayer'
+import { BaseLayers } from './BaseLayers'
 import { WaypointLayer } from './WaypointLayer'
 import {
   ALT_MAX_FT,
@@ -69,13 +70,7 @@ export function LiveMap(props: Props) {
   return (
     <div className="map-wrap">
       <MapContainer center={center} zoom={9} maxZoom={tiles.maxZoom} className="map" worldCopyJump>
-        <TileLayer
-          key={tiles.tileUrl}
-          url={tiles.tileUrl}
-          attribution={tiles.attribution}
-          maxZoom={tiles.maxZoom}
-          className={tiles.darkFilter ? 'tiles tiles-dark-filter' : 'tiles'}
-        />
+        <BaseLayers config={tiles} />
         <RangeRings lat={receiver.lat} lon={receiver.lon} />
         <CircleMarker
           center={center}

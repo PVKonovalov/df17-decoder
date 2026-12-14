@@ -1,5 +1,6 @@
 {
   "tileUrl": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "tileLayersUrl": "http://tiles.lan:8082/layers.json",
   "attribution": "© OpenStreetMap contributors",
   "maxZoom": 19,
   "darkFilter": true,

@@ -1,0 +1,11 @@
+# Copy to regions.yaml (gitignored: real regions reveal where you are) and edit, then run ./fetch.sh.
+build: latest          # or a pinned Protomaps build, YYYYMMDD (they are kept for about a week)
+world:
+  maxzoom: 7
+regions:               # at most 15
+  - id: alps
+    bbox: [5.9, 45.8, 10.5, 47.9]   # minLon, minLat, maxLon, maxLat
+    maxzoom: 12
+  - id: zurich
+    bbox: [8.4, 47.3, 8.65, 47.45]
+    maxzoom: 15

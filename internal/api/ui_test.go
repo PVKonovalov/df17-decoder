@@ -69,7 +69,7 @@ func TestMapConfig(t *testing.T) {
 func TestMapContract(t *testing.T) {
 	var w Waypoint
 	populate(t, reflect.ValueOf(&w).Elem())
-	data, err := json.Marshal(MapConfig{Waypoints: []Waypoint{w}})
+	data, err := json.Marshal(MapConfig{TileLayersURL: "http://tiles.lan/layers.json", Waypoints: []Waypoint{w}})
 	if err != nil {
 		t.Fatal(err)
 	}

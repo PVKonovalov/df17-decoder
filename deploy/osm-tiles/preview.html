@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Local map preview</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>html, body, #map { height: 100%; margin: 0 } #info { position: absolute; z-index: 1000; bottom: 8px; left: 8px;
+    background: #fff; padding: 4px 8px; font: 12px sans-serif; border-radius: 4px }</style>
+</head>
+<body>
+<div id="map"></div><div id="info">loading…</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Draws the world layer plus each region on top, exactly as df17-decoder does with map.tileLayersUrl.
+const map = L.map('map', { maxZoom: 18 }).setView([30, 35], 4)
+fetch('layers.json').then((r) => r.json()).then(({ version, layers }) => {
+  for (const l of layers) {
+    const [w, s, e, n] = l.bounds
+    L.tileLayer(l.url, {
+      maxZoom: 18, minZoom: l.minZoom,
+      bounds: l.id === 'world' ? undefined : L.latLngBounds([s, w], [n, e]),
+      attribution: '© OpenStreetMap contributors · Protomaps',
+    }).addTo(map)
+  }
+  const last = layers[layers.length - 1]
+  if (last.id !== 'world') map.fitBounds(L.latLngBounds([last.bounds[1], last.bounds[0]], [last.bounds[3], last.bounds[2]]))
+  const zoom = () => (document.getElementById('info').textContent = `build ${version} · zoom ${map.getZoom()}`)
+  map.on('zoomend', zoom); zoom()
+}).catch((e) => (document.getElementById('info').textContent = 'layers.json not loaded: ' + e))
+</script>
+</body>
+</html>

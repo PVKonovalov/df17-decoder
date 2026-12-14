@@ -91,3 +91,7 @@
 - 2026-12-05: Live trails and stored history tracks are drawn fully opaque for contrast on the map (stale trails stay faded).
 - 2026-12-05: Alert sound is re-enabled on any gesture or tab return (Safari); the bell shows when sound is blocked and rings on unmute.
 - 2026-12-05: Bell and emergency alarm now play as generated WAV in audio elements instead of Web Audio, which was silent in Safari.
+- 2026-12-14: deploy/tiles: self-hosted tile server (tileserver-gl + nginx cache, setup.sh), bilingual light style, one archive and style per region, layers.json, port 8091.
+- 2026-12-14: map.tileLayersUrl draws the tile server layers.json (world plus regions), reloading it for new builds; map.tileUrl stays the fallback.
+- 2026-12-14: deploy/tiles: regions.yaml, fetch.sh (extract per region, disk check, swap, restart, cache clear, --rollback), test.sh and README.
+- 2026-12-14: deploy/tiles: layers.json tile URLs carry {r}, so Retina screens load sharper @2x tiles.

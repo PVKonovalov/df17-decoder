@@ -405,7 +405,7 @@ func mapConfig(m config.Map) api.MapConfig {
 		}
 	}
 	return api.MapConfig{
-		TileURL: m.TileURL, Attribution: m.Attribution, MaxZoom: m.MaxZoom, DarkFilter: m.DarkFilter,
+		TileURL: m.TileURL, TileLayersURL: m.TileLayersURL, Attribution: m.Attribution, MaxZoom: m.MaxZoom, DarkFilter: m.DarkFilter,
 		WaypointLabelMinZoom: m.WaypointLabelMinZoom, Waypoints: wps,
 	}
 }

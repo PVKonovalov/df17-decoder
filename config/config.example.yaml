@@ -94,6 +94,10 @@ map:
   # Web UI map tiles: any XYZ tile server, e.g. a self-hosted one on your LAN (then the map works offline).
   # {s} (subdomain) is also supported. The browser loads the tiles, so the URL must be reachable from it.
   tileUrl: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  # Own tile server (deploy/tiles): its layers.json, e.g. http://<tile-host>:8082/layers.json, draws the world layer
+  # plus one layer per detailed region. tileUrl is then used only while that file can't be loaded, so point it at
+  # your server too (http://<tile-host>:8082/styles/world/{z}/{x}/{y}{r}.png), or viewed areas go to the public server.
+  tileLayersUrl: ""
   # Shown in the map corner; most tile providers require it. HTML is allowed.
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   maxZoom: 19

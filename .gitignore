@@ -68,3 +68,11 @@ go.work.sum
 
 # Real waypoints (map.waypointsFile); reveal the receiver area
 /config/waypoints*.yaml
+
+# Self-hosted tiles (deploy/tiles): real regions reveal the receiver area; archives and assets are downloaded
+/deploy/tiles/regions.yaml
+/deploy/tiles/data/
+*.pmtiles
+/deploy/tiles/style/fonts/
+/deploy/tiles/style/sprites/
+/deploy/tiles/style/light.json

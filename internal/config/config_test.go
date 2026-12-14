@@ -95,6 +95,7 @@ func TestLoad_Errors(t *testing.T) {
 		{"tape with a bad start", "source:\n  url: tape://tape?from=noon\n", []string{"source.url", "RFC 3339"}},
 		{"bad log level", "log:\n  level: verbose\n", []string{"log.level"}},
 		{"all errors reported", "receiver:\n  lat: 100\n  lon: 200\n", []string{"receiver.lat", "receiver.lon"}},
+		{"tile layers url not http", "map:\n  tileLayersUrl: layers.json\n", []string{"map.tileLayersUrl must be empty or an http(s) URL"}},
 		{"tile url not http", "map:\n  tileUrl: ftp://t/{z}/{x}/{y}.png\n", []string{"map.tileUrl must be an http(s) URL"}},
 		{"tile url without placeholders", "map:\n  tileUrl: https://t.lan/tiles.png\n", []string{"{z}", "{x}", "{y}"}},
 		{"max zoom out of range", "map:\n  maxZoom: 30\n", []string{"map.maxZoom"}},

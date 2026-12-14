@@ -577,6 +577,23 @@ nothing alerts in playback.
 
 ### Own tile server
 
+[`deploy/tiles`](deploy/tiles/README.md) is a ready tile server (Docker): a world overview plus detailed regions, offline, with its own light
+style. It publishes `layers.json`, which the UI draws as one world layer plus a layer per region:
+
+```yaml
+map:
+  tileLayersUrl: http://<tile-host>:8082/layers.json
+  tileUrl: http://<tile-host>:8082/styles/world/{z}/{x}/{y}{r}.png   # used only while layers.json can't be loaded
+  attribution: '&copy; OpenStreetMap contributors &middot; Protomaps'
+```
+
+Point `tileUrl` at your server as well: its default is public OpenStreetMap, which would otherwise receive the viewed
+areas while your server is down. The UI reloads `layers.json` every 5 minutes, so a new map build appears without a
+page reload; after a failed load it retries after 60 s, backing off to 5 minutes. Its `tileLayersUrl` server must
+allow cross-origin reads (the bundled cache does).
+
+For any other tile server:
+
 Set the `map` section of the config to any XYZ tile server, for example a self-hosted one on your LAN. The map
 then works without internet access:
 

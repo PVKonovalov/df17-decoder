@@ -39,6 +39,7 @@ type Receiver struct {
 // MapConfig is the web UI tile layer served on /api/map and in the "map" WebSocket message.
 type MapConfig struct {
 	TileURL              string     `json:"tileUrl"`
+	TileLayersURL        string     `json:"tileLayersUrl,omitempty"`
 	Attribution          string     `json:"attribution"`
 	MaxZoom              int        `json:"maxZoom"`
 	DarkFilter           bool       `json:"darkFilter"`
