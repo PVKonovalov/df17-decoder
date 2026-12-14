@@ -120,6 +120,24 @@ regions:
 At most 15 regions. Each region is its own archive from zoom 0 to its max zoom, so regions may overlap or be nested
 (as Zürich is inside the Alps): the one with the higher max zoom is drawn on top.
 
+### The bbox
+
+`bbox` (bounding box) is the rectangle a region covers: two opposite corners in degrees.
+
+```yaml
+bbox: [minLon, minLat, maxLon, maxLat]   # west, south, east, north
+```
+
+`[8.4, 47.3, 8.65, 47.45]` runs from longitude 8.4 to 8.65 east and latitude 47.3 to 47.45 north, around Zürich.
+
+- **Longitude comes first**, the reverse of the usual "lat, lon" order (as in `receiver.lat`/`lon`), so the two are
+  easy to swap.
+- West and south are negative.
+- Each minimum must be below its maximum, so one box can't cross the 180° line.
+- A bigger box means a bigger download, as does a higher `maxzoom`. `fetch.sh` prints each region's size first.
+
+To get the numbers, draw a rectangle on [bboxfinder.com](http://bboxfinder.com) and copy the box in "lon, lat" order.
+
 ### Adding or removing a region
 
 1. Edit `regions.yaml`: add or delete a block under `regions:`.

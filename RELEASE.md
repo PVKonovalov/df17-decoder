@@ -96,3 +96,4 @@
 - 2026-12-14: deploy/tiles: regions.yaml, fetch.sh (extract per region, disk check, swap, restart, cache clear, --rollback), test.sh and README.
 - 2026-12-14: deploy/tiles: layers.json tile URLs carry {r}, so Retina screens load sharper @2x tiles.
 - 2026-12-14: deploy/tiles README: steps to add or remove regions and to change the label language.
+- 2026-12-14: deploy/tiles README: what the region bbox is, its order and limits, and how to get the numbers.
