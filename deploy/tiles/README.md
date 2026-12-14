@@ -120,6 +120,27 @@ regions:
 At most 15 regions. Each region is its own archive from zoom 0 to its max zoom, so regions may overlap or be nested
 (as Zürich is inside the Alps): the one with the higher max zoom is drawn on top.
 
+### Adding or removing a region
+
+1. Edit `regions.yaml`: add or delete a block under `regions:`.
+
+   ```yaml
+     - id: vienna
+       bbox: [16.2, 48.1, 16.6, 48.35]
+       maxzoom: 14
+   ```
+
+2. Build the new map and check it, with the server running:
+
+   ```bash
+   ./fetch.sh
+   ./test.sh
+   ```
+
+`fetch.sh` downloads every region again, not only the new one. It prints the sizes first, then restarts the server.
+Open pages update within 5 minutes. `./fetch.sh --rollback` brings the previous map back; it does not change
+`regions.yaml`. Each region adds memory use: check `docker stats`.
+
 ### Ports, network, cache
 
 Set these in `deploy/tiles/.env` (gitignored):
@@ -145,8 +166,24 @@ done
 ### Labels and style
 
 The style is Protomaps "light". Places, water and islands show the local name, with the English name on a smaller
-second line when it differs. Change `style/build.mjs` (which layers, font sizes), then run `./setup.sh`, which rebuilds
-the style and the map.
+second line when it differs. There is no setting for the language: edit `style/build.mjs`.
+
+| To change | In `style/build.mjs` |
+|---|---|
+| the second language of place, water and island names | `'name:en'` in `bilingualName`, e.g. `'name:de'` |
+| the language of the other labels, such as roads | `lang: 'en'` in the `layers(...)` call |
+| which layers show two lines | `bilingualLayers` |
+| the size of the second line | `'font-scale'` |
+
+A place without a name in the chosen language shows its local name only. Then rebuild the style and the map (this
+downloads the map again), and check it:
+
+```bash
+./setup.sh
+./test.sh
+```
+
+`./fetch.sh` alone does not rebuild the style.
 
 `style/layers.mjs` holds two settings not to change: `sparse: false` (`true` crashes tileserver-gl 5.7.0,
 [#2388](https://github.com/maptiler/tileserver-gl/issues/2388)) and `tileMargin: 128` (without it, names are cut in
