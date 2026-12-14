@@ -32,6 +32,8 @@ less detail. Far outside the regions at high zoom it is coarse (angular shapes, 
 | `setup.sh` | | | first-time setup |
 | `fetch.sh` | | | new map, or `--rollback` |
 | `test.sh` | | | checks that the layers draw |
+| `legacy` | `nginx:1.30-alpine` with njs | 8083 | `/tile/{z}/{x}/{y}.png` for single-layer apps (section 7) |
+| `warm.sh` | | | pre-renders tiles into the cache (section 6) |
 
 ## 3. Requirements
 
@@ -181,15 +183,16 @@ Set these in `deploy/tiles/.env` (gitignored):
 | `TILES_BIND` | `127.0.0.1` | set to the host's LAN address to serve other machines |
 | `TILES_PORT` | `8091` | tileserver, uncached |
 | `TILES_CACHE_PORT` | `8082` | the cache |
-| `TILES_CACHE_SIZE` | `2g` | cache size limit |
-| `TILES_CACHE_EXPIRY` | `30d` | tile lifetime in the cache |
+| `TILES_CACHE_SIZE` | `10g` | cache size limit (a full warm-up of large regions needs several GB) |
+| `TILES_CACHE_EXPIRY` | `365d` | tile lifetime in the cache; long, so warmed tiles aren't dropped when nobody views them for a while |
+| `TILES_LEGACY_PORT` | `8083` | the `/tile/{z}/{x}/{y}.png` adapter |
 
 **Firewall.** Bind to a LAN address, never a public one, and don't forward these ports on your router. On Linux,
 ports published by Docker **bypass `ufw`**. To limit them to your LAN, filter in the `DOCKER-USER` chain (not tested
 here; make it persistent with your distribution's tool):
 
 ```bash
-for port in 8082 8091; do
+for port in 8082 8083 8091; do
   sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport "$port" --ctdir ORIGINAL ! -s <lan-subnet> -j DROP
 done
 ```
@@ -238,10 +241,33 @@ If anything fails before step 5, the current map stays as it is.
 
 Open browser pages notice a new or rolled-back map within 5 minutes, without a reload.
 
-Monthly updates on Ubuntu, with `crontab -e`:
+### Warming the cache
+
+A new build starts with an empty cache, so the first view of every area waits while its tiles are drawn (up to
+about half a second each). `./warm.sh` draws them in advance, by asking the cache for every tile of every layer in
+`layers.json`:
+
+```bash
+./warm.sh        # the world at all its zooms + every region up to its full max zoom
+./warm.sh 12     # the same, with region zooms capped at 12: much faster
+PAR=2 ./warm.sh  # fewer parallel requests, for a busy host
+RETINA=1 ./warm.sh 12   # also the @2x tiles that Retina screens request
+```
+
+Tile counts grow four times per zoom level, so size it first. The world at zoom 0-7 is about 22,000 tiles. A
+country-sized region adds a few thousand tiles up to zoom 12, and tens of thousands for each zoom above. A large
+multi-country region at zoom 12 is a few hundred thousand tiles: hours of rendering, several GB of cache. The script
+prints the count before it starts, and a summary of HTTP statuses at the end (all `200` is good). Tiles beyond the
+warmed zooms are drawn on first view, as before.
+
+Warm-up keeps tileserver busy, and its memory use goes up while it renders, so run it at night. It covers the tiles
+of each layer inside its own bounds. df17-decoder also draws the world layer underneath the regions; those mostly
+hidden tiles fill in on first view.
+
+Monthly updates with a warm-up on Ubuntu, with `crontab -e`:
 
 ```
-0 4 1 * * <path>/deploy/tiles/fetch.sh >> $HOME/df17-tiles.log 2>&1
+0 4 1 * * <path>/deploy/tiles/fetch.sh >> $HOME/df17-tiles.log 2>&1 && <path>/deploy/tiles/warm.sh 12 >> $HOME/df17-tiles.log 2>&1
 ```
 
 The log is that file. The user running it must be allowed to use Docker. On a Mac, run `fetch.sh` by hand.
@@ -263,6 +289,30 @@ map:
   OpenStreetMap, which would then receive the areas you view.
 - `maxZoom` is how far the map zooms in. It may exceed the regions' max zoom; the server enlarges the data.
 - `<tile-host>` must be reachable from the browser.
+
+### Applications with a fixed `/tile/{z}/{x}/{y}.png` URL
+
+Some applications (for example an older Leaflet app built for an OpenStreetMap tile server) can only use one tile
+layer, with a fixed path `/tile/{z}/{x}/{y}.png`. Point them at the `legacy` adapter:
+
+```
+http://<tile-host>:8083/tile/{z}/{x}/{y}.png
+```
+
+For each tile, the adapter picks the most detailed style whose region covers that tile: the last matching region in
+`layers.json`, otherwise the world. So these applications get the same world-plus-regions map as df17-decoder, from a
+single layer. Requests go through the tile cache with the build version, so they share warmed tiles and never show
+an old build. New regions and new builds are picked up without a restart. A tile on a region's edge comes entirely
+from the region (extracts contain whole tiles), so there is no seam inside a tile.
+
+Check it, with a tile inside one of your regions at its zoom:
+
+```bash
+curl -s -o /tmp/t.png -w "%{http_code} %{content_type}\n" http://127.0.0.1:8083/tile/<z>/<x>/<y>.png
+```
+
+`200 image/png` is good. If the application can only use port 80, set `TILES_LEGACY_PORT=80` in `.env` (when
+nothing else on the host uses 80).
 
 ## 8. Verification
 
@@ -295,6 +345,10 @@ how the map looks.
 | `another fetch.sh is running` | a killed run left its lock | remove `data/.lock` |
 | tileserver restarts repeatedly | out of memory, or a damaged build | `docker compose logs tileserver`; `./fetch.sh --rollback` |
 | Old map after an update | the page hasn't reloaded `layers.json` yet | wait 5 minutes, or reload |
+| Adapter returns 404 | the path isn't exactly `/tile/z/x/y.png`, or the tile number is out of range | check the URL the application requests |
+| Adapter returns 502 | the cache or tileserver isn't up | `docker compose ps`; `docker compose logs legacy` |
+| `warm.sh` shows many non-`200` statuses | tileserver overloaded, or restarted during warm-up | run again with `PAR=2` |
+| Slow first views after an update | the new build's cache is empty | run `./warm.sh` after `./fetch.sh` |
 
 ## 10. Privacy
 

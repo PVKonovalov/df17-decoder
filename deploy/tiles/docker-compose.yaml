@@ -2,8 +2,9 @@
 #   TILES_BIND          address to publish on (default 127.0.0.1; set the LAN address to serve others)
 #   TILES_PORT          tileserver-gl, uncached (default 8091)
 #   TILES_CACHE_PORT    nginx tile cache, the one clients should use (default 8082)
-#   TILES_CACHE_SIZE    cache size limit (default 2g)
-#   TILES_CACHE_EXPIRY  cache lifetime of a tile (default 30d)
+#   TILES_CACHE_SIZE    cache size limit (default 10g, room for warm.sh)
+#   TILES_CACHE_EXPIRY  cache lifetime of a tile (default 365d, so warmed tiles stay)
+#   TILES_LEGACY_PORT   adapter for apps that request /tile/{z}/{x}/{y}.png (default 8083)
 name: df17-tiles
 
 services:
@@ -33,12 +34,25 @@ services:
     ports:
       - "${TILES_BIND:-127.0.0.1}:${TILES_CACHE_PORT:-8082}:80"
     environment:
-      TILES_CACHE_SIZE: ${TILES_CACHE_SIZE:-2g}
-      TILES_CACHE_EXPIRY: ${TILES_CACHE_EXPIRY:-30d}
+      TILES_CACHE_SIZE: ${TILES_CACHE_SIZE:-10g}
+      TILES_CACHE_EXPIRY: ${TILES_CACHE_EXPIRY:-365d}
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./data:/tiles-data:ro
       - cache:/var/cache/nginx
+
+  # Adapter for applications with a fixed /tile/{z}/{x}/{y}.png URL (a single Leaflet layer): sends each tile to
+  # the most detailed style that covers it, through the cache. See legacy/legacy.js.
+  legacy:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    depends_on: [cache]
+    ports:
+      - "${TILES_BIND:-127.0.0.1}:${TILES_LEGACY_PORT:-8083}:80"
+    volumes:
+      - ./legacy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./legacy/legacy.js:/etc/nginx/legacy.js:ro
+      - ./data:/tiles-data:ro
 
   # One-shot tools for fetch.sh and test.sh.
   fetch:

@@ -98,3 +98,4 @@
 - 2026-12-14: deploy/tiles README: steps to add or remove regions and to change the label language.
 - 2026-12-14: deploy/tiles README: what the region bbox is, its order and limits, and how to get the numbers.
 - 2026-12-14: make dist-tiles: archive of the tiles directory for another host, without local files or macOS metadata.
+- 2026-12-14: Tiles: legacy adapter (/tile/{z}/{x}/{y}.png → most detailed covering style, port 8083), warm.sh cache warm-up, cache defaults 10g/365d; README.
