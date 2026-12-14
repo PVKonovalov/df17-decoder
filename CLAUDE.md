@@ -29,7 +29,7 @@ go test -race ./...
 go test ./internal/modes -run TestDecode_Identification   # single test
 go vet ./... && gofmt -l . && go fix ./...
 go run ./cmd/df17-decoder -config config/config.yaml -log-level debug
-make build | test | lint | run | busy | demo | dist | docker
+make build | test | lint | run | busy | demo | dist | dist-tiles | docker
 go run ./cmd/df17-decoder -version
 cd web && npm test | npm run lint | npm run typecheck | npm run dev
 ```

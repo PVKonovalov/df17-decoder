@@ -97,3 +97,4 @@
 - 2026-12-14: deploy/tiles: layers.json tile URLs carry {r}, so Retina screens load sharper @2x tiles.
 - 2026-12-14: deploy/tiles README: steps to add or remove regions and to change the label language.
 - 2026-12-14: deploy/tiles README: what the region bbox is, its order and limits, and how to get the numbers.
+- 2026-12-14: make dist-tiles: archive of the tiles directory for another host, without local files or macOS metadata.

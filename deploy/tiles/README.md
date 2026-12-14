@@ -92,6 +92,19 @@ setup: done; start the server with: docker compose up -d
 
 The download time depends on your connection.
 
+### Installing on another host
+
+`make dist-tiles` in the repository writes `dist/df17-tiles-<version>.tar.gz`: this folder without your `regions.yaml`,
+`.env`, maps and fonts. The other host needs Docker, bash and internet access:
+
+```bash
+tar -xzf df17-tiles-<version>.tar.gz && cd tiles
+cp regions.example.yaml regions.yaml   # edit it, or copy your own regions.yaml over
+./setup.sh && docker compose up -d && ./test.sh
+```
+
+To serve other machines, set `TILES_BIND` in `.env` to the host's LAN address.
+
 ## 5. Configuration
 
 ### regions.yaml

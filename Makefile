@@ -12,7 +12,7 @@ LDFLAGS := -s -w -X $(VERPKG).Version=$(VERSION) -X $(VERPKG).Commit=$(COMMIT)
 PLATFORMS := linux/arm64 linux/arm linux/amd64
 IMAGE   ?= df17-decoder
 
-.PHONY: web build test lint run busy demo dist docker
+.PHONY: web build test lint run busy demo dist dist-tiles docker
 
 web:
 ifneq ($(HAS_UI),)
@@ -55,6 +55,14 @@ dist: web
 		echo "$$out"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch GOARM=7 go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/df17-decoder || exit 1; \
 	done
+
+# dist/df17-tiles-<version>.tar.gz: the tiles directory for another host, without local settings, maps and fonts.
+dist-tiles:
+	@mkdir -p dist
+	COPYFILE_DISABLE=1 tar --no-xattrs \
+		--exclude=tiles/data --exclude=tiles/regions.yaml --exclude=tiles/.env --exclude=tiles/style/fonts \
+		--exclude=tiles/style/sprites --exclude=tiles/style/light.json --exclude=.DS_Store --exclude='._*' \
+		-czf dist/df17-tiles-$(VERSION).tar.gz -C deploy tiles
 
 # Container image tagged with the version and latest; .git is not in the build context, so the version is passed in.
 docker:
